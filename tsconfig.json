@@ -1,0 +1,44 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@patchline/contracts": [
+        "./packages/contracts/src/index.ts"
+      ],
+      "@patchline/database": [
+        "./packages/database/src/index.ts"
+      ],
+      "@patchline/incident-engine": [
+        "./packages/incident-engine/src/index.ts"
+      ],
+      "@patchline/agent": [
+        "./packages/agent/src/index.ts"
+      ],
+      "@patchline/voice-engine": [
+        "./packages/voice-engine/src/index.ts"
+      ],
+      "@patchline/dispatch-engine": [
+        "./packages/dispatch-engine/src/index.ts"
+      ],
+      "@patchline/notifications": [
+        "./packages/notifications/src/index.ts"
+      ],
+      "@patchline/integrations": [
+        "./packages/integrations/src/index.ts"
+      ],
+      "@patchline/security": [
+        "./packages/security/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "apps/api/src/**/*.ts",
+    "packages/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "apps/web"
+  ]
+}

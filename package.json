@@ -1,0 +1,34 @@
+{
+  "name": "patchline",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Voice-to-action infrastructure intelligence network",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace @patchline/api",
+    "dev:web": "npm run dev --workspace @patchline/web",
+    "build": "npm run build:web && npm run build:api",
+    "build:web": "npm run build --workspace @patchline/web",
+    "build:api": "tsc -p tsconfig.json --noEmit",
+    "start:api": "npm run start --workspace @patchline/api",
+    "db:generate": "npm run db:generate --workspace @patchline/database",
+    "db:migrate": "npm run db:migrate --workspace @patchline/database",
+    "db:seed": "npm run db:seed --workspace @patchline/database",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc --noEmit -p apps/web/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "@types/node": "^26.6.11",
+    "vitest": "^5.1.2",
+    "tsx": "^4.23.15"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

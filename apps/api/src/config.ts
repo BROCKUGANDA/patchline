@@ -1,0 +1,75 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+const envPath = resolve(process.cwd(), ".env");
+if (existsSync(envPath)) process.loadEnvFile(envPath);
+
+export interface AppConfig {
+  port: number;
+  host: string;
+  publicBaseUrl: string;
+  apiBaseUrl: string;
+  databaseUrl: string | null;
+  pgliteDir: string;
+  twilio: {
+    accountSid: string | null;
+    authToken: string | null;
+    phoneNumber: string | null;
+    messagingNumber: string | null;
+  };
+  openai: { apiKey: string | null; model: string; baseUrl: string | null };
+  subq: { apiKey: string | null; model: string; baseUrl: string };
+  sessionTtlHours: number;
+  cookieSecure: boolean;
+  demoMode: boolean;
+  corsOrigins: string[];
+  workOrderRest: { baseUrl: string | null; token: string | null; tenantKey: string } | null;
+}
+
+function int(value: string | undefined, fallback: number): number {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function loadConfig(env = process.env): AppConfig {
+  const webBase = env.WEB_BASE_URL ?? "http://localhost:3100";
+  const apiBase = env.API_BASE_URL ?? "http://localhost:3001";
+  return {
+    port: int(env.PORT, 3001),
+    host: env.HOST ?? "0.0.0.0",
+    publicBaseUrl: webBase,
+    apiBaseUrl: apiBase,
+    databaseUrl: env.DATABASE_URL || null,
+    pgliteDir: env.PGLITE_DIR || resolve(process.cwd(), "data", "pglite"),
+    twilio: {
+      accountSid: env.TWILIO_ACCOUNT_SID || null,
+      authToken: env.TWILIO_AUTH_TOKEN || null,
+      phoneNumber: env.TWILIO_PHONE_NUMBER || null,
+      messagingNumber: env.TWILIO_MESSAGING_NUMBER || env.TWILIO_PHONE_NUMBER || null,
+    },
+    openai: {
+      apiKey: env.OPENAI_API_KEY || null,
+      model: env.OPENAI_MODEL || "gpt-4.1-mini",
+      baseUrl: env.OPENAI_BASE_URL || null,
+    },
+    subq: {
+      apiKey: env.SUBQ_API_KEY || null,
+      model: env.SUBQ_MODEL || "subq-savant-latest",
+      baseUrl: env.SUBQ_BASE_URL || "https://api.subq.ai/v1",
+    },
+    sessionTtlHours: int(env.SESSION_TTL_HOURS, 12),
+    cookieSecure: env.NODE_ENV === "production",
+    demoMode: env.DEMO_MODE !== "false",
+    corsOrigins: (env.CORS_ORIGINS ?? `${webBase},http://localhost:3100`).split(",").map((s) => s.trim()).filter(Boolean),
+    workOrderRest:
+      env.WORK_ORDER_BASE_URL && env.WORK_ORDER_TOKEN
+        ? { baseUrl: env.WORK_ORDER_BASE_URL, token: env.WORK_ORDER_TOKEN, tenantKey: env.WORK_ORDER_TENANT_KEY ?? "default" }
+        : null,
+  };
+}
+
+let singleton: AppConfig | null = null;
+export function config(): AppConfig {
+  singleton ??= loadConfig();
+  return singleton;
+}

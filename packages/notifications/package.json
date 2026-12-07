@@ -1,0 +1,13 @@
+{
+  "name": "@patchline/notifications",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@patchline/contracts": "0.1.0",
+    "@patchline/database": "0.1.0",
+    "drizzle-orm": "^0.45.4",
+    "twilio": "^6.4.0"
+  }
+}
