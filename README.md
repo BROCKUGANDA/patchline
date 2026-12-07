@@ -25,6 +25,9 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 | Live Repair Loom (R3F 3D + accessible 2D fallback) | Implemented | `apps/web/components/loom.tsx` |
 | SSE live command centre, analytics, integrations, settings | Implemented | `apps/web/app/console/*` |
 | Voice simulation through the real pipeline | Implemented (clearly labelled) | `POST /api/dev/calls` |
+| Hosted callback trigger (outbound call on request) | Implemented, needs Twilio + verified number | `POST /api/public/callback-request` |
+| SMS inbound opt-out (STOP/START) and status callbacks | Implemented | `/webhooks/twilio/*` |
+| Relay WebSocket signature validation when an auth token is configured | Implemented | `apps/api/src/routes/voice.ts` |
 
 Honest limits are listed in [Known limitations](#known-limitations).
 
@@ -103,6 +106,7 @@ Copy `.env.example` to `.env`. Everything is optional; each integration degrades
 | `DATABASE_URL` | PostgreSQL server | Embedded PGlite |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Real calls and signed webhooks | Voice webhook rejects unsigned requests; integrations show DISABLED |
 | `TWILIO_MESSAGING_NUMBER` | Real SMS | SMS recorded as FAILED with reason (never faked as sent) |
+| `SUBQ_API_KEY`, `SUBQ_MODEL`, `SUBQ_BASE_URL` | LLM-driven agent via subq (OpenAI-compatible) | falls through to OpenAI |
 | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | LLM-driven agent | Rule-based fallback (labelled in Integrations) |
 | `WORK_ORDER_BASE_URL`, `WORK_ORDER_TOKEN` | External REST work orders | Clearly-labelled demo adapter (`DEMO-WO-…`) |
 | `API_BASE_URL`, `WEB_BASE_URL`, `CORS_ORIGINS` | Public URLs used in signatures/links | localhost defaults |
@@ -166,7 +170,9 @@ For production use real PostgreSQL (`infrastructure/docker/docker-compose.yml`),
 - **Conversation Relay protocol**: built against Twilio's documented message shapes (`setup`, `prompt`, `interrupt`, `dtmf`, `error`; outbound `text`/`end`). It has not been exercised against a live Twilio call in this environment (no Twilio credentials), so field-test before judging.
 - **Redis / BullMQ** are not required: rate limiting is in-process and notifications retry in-process. Multi-instance deployments should move both to Redis (interfaces are already isolated).
 - **Speech recognition / TTS** are Twilio's (Conversation Relay). No audio is recorded or stored.
-- **The default model** in offline mode is a rule-based fallback, not an LLM. It is labelled as such everywhere.
+- **Provider order** is subq → OpenAI → rule-based fallback; each failure is logged and labelled in Integrations.
+- **Twilio trial accounts** play a trial message before TwiML and only allow verified numbers; calls must also come from a verified number.
+- **Hosted callback** places an outbound call only when Twilio is configured and the destination is verified (trial).
 - **MapLibre** is included as a dependency for optional geo views; the console ships the Loom and asset registry as the primary spatial views.
 - **3D Loom** needs WebGL; without it the identical graph renders as accessible 2D SVG.
 - Demo assets are fictional and marked `DEMO` throughout.

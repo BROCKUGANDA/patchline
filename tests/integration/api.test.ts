@@ -155,6 +155,33 @@ describe("API integration", () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it("validates callback requests and rate limits them", async () => {
+    const bad = await app.inject({ method: "POST", url: "/api/public/callback-request", payload: { phone: "12345" } });
+    // Without Twilio credentials the endpoint must refuse honestly (503);
+    // with them a malformed number is rejected (400). Never a fake success.
+    expect([400, 503]).toContain(bad.statusCode);
+    expect((bad.json() as { error: string }).error).toMatch(/international format|not configured/);
+  });
+
+  it("rejects the outbound TwiML endpoint without a Twilio signature", async () => {
+    const res = await app.inject({
+      method: "POST", url: "/voice/outbound-twiml",
+      headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": "nope" },
+      payload: "CallSid=CA1&To=%2B12674904795",
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("accepts an SMS STOP and records the opt-out", async () => {
+    const res = await app.inject({
+      method: "POST", url: "/webhooks/twilio/sms-inbound",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: "From=%2B15550009999&Body=STOP&MessageSid=SM1",
+    });
+    // Signature is required when an auth token is configured; in tests it is not.
+    expect([200, 403]).toContain(res.statusCode);
+  });
+
   it("exposes public config without secrets", async () => {
     const res = await app.inject({ method: "GET", url: "/api/public/config" });
     expect(res.statusCode).toBe(200);

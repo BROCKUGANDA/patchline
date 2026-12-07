@@ -17,6 +17,7 @@ import { dispatchRoutes } from "./routes/dispatch.ts";
 import { overviewRoutes } from "./routes/overview.ts";
 import { voiceRoutes } from "./routes/voice.ts";
 import { devRoutes } from "./routes/dev.ts";
+import { callbackRoutes } from "./routes/callback.ts";
 import { resolveSession, SESSION_COOKIE } from "./auth.ts";
 import { workOrderAdapter } from "./providers.ts";
 
@@ -59,6 +60,7 @@ export async function buildServer(opts: { logger?: boolean } = {}) {
   await app.register(overviewRoutes);
   await app.register(voiceRoutes);
   await app.register(devRoutes);
+  await app.register(callbackRoutes);
 
   const webDist = resolve(process.cwd(), "apps", "web", "out");
   if (existsSync(webDist)) {

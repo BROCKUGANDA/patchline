@@ -118,6 +118,15 @@ export function createSession(
 }
 
 export async function voiceRoutes(app: FastifyInstance): Promise<void> {
+  const statusMap: Record<string, string> = {
+    ringing: "RINGING",
+    "in-progress": "IN_PROGRESS",
+    completed: "COMPLETED",
+    failed: "FAILED",
+    busy: "BUSY",
+    "no-answer": "NO_ANSWER",
+    canceled: "CANCELED",
+  };
   const cfg = config();
 
   /** Inbound voice webhook: validates Twilio signature, returns Conversation Relay TwiML. */
@@ -150,6 +159,25 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
         interruptSensitivity: "medium",
       }),
     );
+  });
+
+  /** Twilio call status callback: updates the call row truthfully. */
+  app.post("/voice/status", async (request, reply) => {
+    const params = formBody(request.body);
+    const signature = request.headers["x-twilio-signature"];
+    const url = publicUrl("/voice/status");
+    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+      return reply.code(403).send({ error: "Invalid Twilio signature" });
+    }
+    const callSid = params.CallSid ?? "";
+    const status = statusMap[params.CallStatus ?? ""] ?? null;
+    if (callSid && status) {
+      await app.db
+        .update(schema.calls)
+        .set({ status, ...(["COMPLETED", "FAILED", "BUSY", "NO_ANSWER", "CANCELED"].includes(status) ? { endedAt: new Date() } : {}) })
+        .where(eq(schema.calls.callSid, callSid));
+    }
+    return reply.code(204).send();
   });
 
   /** Relay WebSocket: Twilio Conversation Relay protocol. */

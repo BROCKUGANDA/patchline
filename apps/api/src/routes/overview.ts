@@ -334,6 +334,32 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
     return result;
   });
 
+  /** Inbound SMS: honours STOP/START opt-out keywords per Twilio and consent policy. */
+  app.post("/webhooks/twilio/sms-inbound", async (request, reply) => {
+    const cfg = config();
+    const params = (request.body ?? {}) as Record<string, string>;
+    const signature = request.headers["x-twilio-signature"];
+    const url = `${cfg.apiBaseUrl.replace(/\/$/, "")}/webhooks/twilio/sms-inbound`;
+    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+      return reply.code(403).send({ error: "Invalid Twilio signature" });
+    }
+    const from = params.From ?? "";
+    const bodyText = (params.Body ?? "").trim().toUpperCase();
+    if (from && /^(STOP|STOPALL|UNSUBSCRIBE|CANCEL|END|QUIT)$/.test(bodyText)) {
+      await app.db
+        .update(schema.notificationConsents)
+        .set({ optedOut: true, consented: false, updatedAt: new Date() })
+        .where(eq(schema.notificationConsents.phone, from));
+    } else if (from && /^(START|UNSTOP|YES)$/.test(bodyText)) {
+      await app.db
+        .update(schema.notificationConsents)
+        .set({ optedOut: false, consented: true, updatedAt: new Date() })
+        .where(eq(schema.notificationConsents.phone, from));
+    }
+    reply.header("Content-Type", "text/xml");
+    return reply.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+  });
+
   /** Twilio SMS status callback. Signature-validated, idempotent. */
   app.post("/webhooks/twilio/message-status", async (request, reply) => {
     const cfg = config();
