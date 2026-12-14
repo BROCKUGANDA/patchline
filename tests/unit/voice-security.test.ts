@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { escapeXml, buildConversationRelayTwiml, buildSayTwiml, relayEventKey } from "@patchline/voice-engine";
-import { hashPassword, maskPhone, redactSensitive, signRelayCapability, validateTwilioSignature, verifyPassword, verifyRelayCapability, WindowRateLimiter } from "@patchline/security";
+import { createHmac } from "node:crypto";
+import { hashPassword, maskPhone, newBackupCodes, newTotpSecret, redactSensitive, signRelayCapability, totpUri, validateTwilioSignature, verifyPassword, verifyRelayCapability, verifyTotp, WindowRateLimiter } from "@patchline/security";
 import { ToolRegistry } from "@patchline/agent";
 import twilio from "twilio";
 
@@ -108,6 +109,69 @@ describe("relay capability token", () => {
     expect(token).not.toContain(secret);
     expect(token).not.toContain(callSid);
     expect(token).not.toContain(tenantId);
+  });
+});
+
+describe("TOTP MFA primitives", () => {
+  /** Reference RFC 6238 SHA-1 implementation to cross-check the package logic. */
+  function refCode(secretB32: string, nowMs: number, digits = 6): string {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const clean = secretB32.toUpperCase().replace(/=+$/, "");
+    const bytes: number[] = [];
+    let buffer = 0;
+    let bits = 0;
+    for (const ch of clean) {
+      buffer = (buffer << 5) | alphabet.indexOf(ch);
+      bits += 5;
+      if (bits >= 8) {
+        bits -= 8;
+        bytes.push((buffer >>> bits) & 0xff);
+      }
+    }
+    const key = Buffer.from(bytes);
+    const counter = Math.floor(nowMs / 1000 / 30);
+    const msg = Buffer.alloc(8);
+    msg.writeBigUInt64BE(BigInt(counter));
+    const mac = createHmac("sha1", key).update(msg).digest();
+    const offset = mac[mac.length - 1]! & 0x0f;
+    const binary = (((mac[offset]! & 0x7f) << 24) | (mac[offset + 1]! & 0xff) << 16 | (mac[offset + 2]! & 0xff) << 8 | mac[offset + 3]! & 0xff) >>> 0;
+    return String(binary % 10 ** digits).padStart(digits, "0");
+  }
+
+  it("generates 32-char base32 secrets, distinct per call", () => {
+    const a = newTotpSecret();
+    const b = newTotpSecret();
+    expect(a).toMatch(/^[A-Z2-7]{32}$/);
+    expect(a).not.toBe(b);
+  });
+
+  it("verifies a correct code and rejects wrong/expired ones", () => {
+    const secret = newTotpSecret();
+    const now = 1_700_000_000_000;
+    const code = refCode(secret, now);
+    expect(verifyTotp(secret, code, { now })).toBe(true);
+    expect(verifyTotp(secret, code, { now: now + 30_000 })).toBe(true); // within ±1 window
+    expect(verifyTotp(secret, code, { now: now + 120_000 })).toBe(false); // outside window
+    const wrong = code === "000000" ? "111111" : "000000";
+    expect(verifyTotp(secret, wrong, { now })).toBe(false);
+  });
+
+  it("rejects malformed codes without throwing", () => {
+    const secret = newTotpSecret();
+    expect(verifyTotp(secret, "")).toBe(false);
+    expect(verifyTotp(secret, "abcdef")).toBe(false);
+    expect(verifyTotp(secret, "12345")).toBe(false);
+    expect(verifyTotp(secret, "1234567")).toBe(false);
+  });
+
+  it("formats backup codes and builds otpauth URIs", () => {
+    const codes = newBackupCodes(8);
+    expect(codes).toHaveLength(8);
+    expect(codes[0]).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+    const uri = totpUri("PATCHLINE", "a@b.c", "SECRET");
+    expect(uri).toContain("otpauth://totp/");
+    expect(uri).toContain("secret=SECRET");
+    expect(uri).toContain("issuer=PATCHLINE");
   });
 });
 

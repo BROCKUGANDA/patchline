@@ -55,8 +55,22 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  failedLoginCount: integer("failed_login_count").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  mfaSecret: text("mfa_secret"),
+  mfaEnabled: boolean("mfa_enabled").notNull().default(false),
+  mfaBackupCodeHashes: jsonb("mfa_backup_code_hashes").$type<string[]>().notNull().default([]),
   createdAt: now(),
 }, (t) => [uniqueIndex("users_email_uq").on(t.email)]);
+
+export const passwordResets = pgTable("password_resets", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: now(),
+}, (t) => [uniqueIndex("password_resets_token_uq").on(t.tokenHash), index("password_resets_user_idx").on(t.userId)]);
 
 export const tenantMemberships = pgTable("tenant_memberships", {
   id: id(),
@@ -444,3 +458,46 @@ export const eventStream = pgTable("event_stream", {
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: now(),
 }, (t) => [index("event_stream_tenant_idx").on(t.tenantId, t.id)]);
+
+export const jobs = pgTable("jobs", {
+  id: id(),
+  tenantId: uuid("tenant_id"),
+  type: text("type").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  status: text("status").notNull().default("QUEUED"),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  runAt: timestamp("run_at", { withTimezone: true }).notNull().defaultNow(),
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  idempotencyKey: text("idempotency_key"),
+  createdAt: now(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("jobs_status_run_idx").on(t.status, t.runAt),
+  index("jobs_tenant_idx").on(t.tenantId, t.createdAt),
+  uniqueIndex("jobs_idem_uq").on(t.idempotencyKey),
+]);
+
+export const featureFlags = pgTable("feature_flags", {
+  id: id(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  description: text("description").notNull().default(""),
+  updatedBy: text("updated_by"),
+  createdAt: now(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("feature_flags_tenant_key_uq").on(t.tenantId, t.key), index("feature_flags_key_idx").on(t.key)]);
+
+export const clientErrors = pgTable("client_errors", {
+  id: id(),
+  tenantId: uuid("tenant_id"),
+  userId: uuid("user_id"),
+  message: text("message").notNull(),
+  stack: text("stack"),
+  url: text("url"),
+  userAgent: text("user_agent"),
+  traceId: text("trace_id"),
+  createdAt: now(),
+}, (t) => [index("client_errors_tenant_created_idx").on(t.tenantId, t.createdAt)]);

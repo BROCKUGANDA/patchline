@@ -26,8 +26,13 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="shell">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <Nav />
-      <main className="main">{children}</main>
+      <main className="main" id="main-content" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }

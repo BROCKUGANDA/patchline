@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patchline-config
+  namespace: patchline
+data:
+  NODE_ENV: "production"
+  PORT: "3001"
+  HOST: "0.0.0.0"
+  DEMO_MODE: "false"
+  SESSION_TTL_HOURS: "12"
+  VOICE_SILENCE_MS: "12000"
+  # Set via your ingress/ACME tooling; API_BASE_URL must be the public HTTPS URL.
+  API_BASE_URL: "https://api.patchline.example"
+  WEB_BASE_URL: "https://patchline.example"
+  CORS_ORIGINS: "https://patchline.example"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: patchline-secrets
+  namespace: patchline
+type: Opaque
+# Populate via sealed-secrets / external-secrets / cloud KMS — never commit values.
+stringData:
+  DATABASE_URL: "postgres://patchline:CHANGE_ME@postgres-rw.patchline.svc.cluster.local:5432/patchline"
+  TWILIO_ACCOUNT_SID: ""
+  TWILIO_AUTH_TOKEN: ""
+  TWILIO_PHONE_NUMBER: ""
+  TWILIO_MESSAGING_NUMBER: ""
+  SUBQ_API_KEY: ""
+  OPENAI_API_KEY: ""
+  WORK_ORDER_TOKEN: ""

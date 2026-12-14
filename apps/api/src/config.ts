@@ -1,8 +1,25 @@
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
-const envPath = resolve(process.cwd(), ".env");
-if (existsSync(envPath)) process.loadEnvFile(envPath);
+// Load .env from the repo root regardless of cwd (workspace scripts run from
+// apps/api). Walk up from this module and from cwd until a .env is found.
+function findEnvFile(): string | null {
+  const starts = [import.meta.dirname, process.cwd()];
+  for (const start of starts) {
+    let dir = start;
+    for (let i = 0; i < 6; i += 1) {
+      const candidate = resolve(dir, ".env");
+      if (existsSync(candidate)) return candidate;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
+const envPath = findEnvFile();
+if (envPath) process.loadEnvFile(envPath);
 
 export interface AppConfig {
   port: number;
@@ -40,7 +57,7 @@ export function loadConfig(env = process.env): AppConfig {
     publicBaseUrl: webBase,
     apiBaseUrl: apiBase,
     databaseUrl: env.DATABASE_URL || null,
-    pgliteDir: env.PGLITE_DIR || resolve(process.cwd(), "data", "pglite"),
+    pgliteDir: env.PGLITE_DIR || resolve(import.meta.dirname, "..", "..", "..", "data", "pglite"),
     twilio: {
       accountSid: env.TWILIO_ACCOUNT_SID || null,
       authToken: env.TWILIO_AUTH_TOKEN || null,

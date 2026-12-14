@@ -19,7 +19,11 @@ export type DbHandle = {
 let cached: Promise<DbHandle> | null = null;
 
 function pgliteDir(): string {
-  return process.env.PGLITE_DIR ?? resolve(process.cwd(), "data", "pglite");
+  if (process.env.PGLITE_DIR) return process.env.PGLITE_DIR;
+  // Anchor to the repo root (packages/database/src -> ../../..), NOT cwd:
+  // workspace scripts run with cwd=apps/api or packages/database, which would
+  // otherwise open three different empty databases (migrate/dev/test split-brain).
+  return resolve(import.meta.dirname, "..", "..", "..", "data", "pglite");
 }
 
 async function createHandle(): Promise<DbHandle> {

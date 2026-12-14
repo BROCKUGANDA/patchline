@@ -1,6 +1,29 @@
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
+let lastReportAt = 0;
+let lastReportKey = "";
+
+/** Fire-and-forget client-error beacon (T-065). De-duped and self-guarded. */
+export function reportClientError(message: string, extra?: { stack?: string; url?: string }) {
+  const key = `${message}|${extra?.url ?? ""}`;
+  const now = Date.now();
+  if (key === lastReportKey && now - lastReportAt < 10_000) return;
+  lastReportKey = key;
+  lastReportAt = now;
+  void fetch(`${API_URL}/api/client-errors`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      message,
+      stack: extra?.stack,
+      url: extra?.url ?? (typeof window !== "undefined" ? window.location.href : undefined),
+      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+    }),
+  }).catch(() => undefined);
+}
+
 export async function api<T>(
   path: string,
   init: RequestInit & { json?: unknown } = {},
@@ -24,6 +47,7 @@ export async function api<T>(
         : `Request failed (${res.status})`;
     const err = new Error(message);
     (err as Error & { status?: number }).status = res.status;
+    if (res.status >= 500) reportClientError(`API ${res.status} on ${path}: ${message}`);
     throw err;
   }
   return data as T;

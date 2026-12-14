@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck · Test · Build · Audit
+    name: Typecheck · Test · Web · Coverage · Build · Audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,6 +36,21 @@ jobs:
 
       - name: Test (unit + integration, hermetic PGlite)
         run: npm test
+
+      - name: Test (web components, jsdom)
+        run: npm run test:web
+
+      # Coverage ratchet (T-084): fail if statement coverage regresses below
+      # the floor. Raise the floor as coverage grows toward the 80% target.
+      - name: Coverage gate (ratchet floor 50%)
+        run: |
+          npx vitest run --coverage --coverage.provider=v8 --coverage.reporter=json-summary --coverage.reporter=text-summary
+          node -e "
+            const s = require('./coverage/coverage-summary.json');
+            const pct = s.total.statements.pct;
+            console.log('statement coverage:', pct + '% (floor: 50%)');
+            if (pct < 50) { console.error('COVERAGE REGRESSION below floor'); process.exit(1); }
+          "
 
       - name: Build API packages (typecheck gate)
         run: npm run build:api

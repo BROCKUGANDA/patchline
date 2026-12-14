@@ -53,7 +53,7 @@
   },
   "T-014": {
     "box": " ",
-    "note": "Deferred — moderated usability study (5+/persona) scheduled post-hackathon; not claimed done"
+    "note": "Deferred — protocol ready (docs/qa/usability-and-uat-kit.md); needs 5+ participants per persona — human-gated, not yet run"
   },
   "T-015": {
     "box": "x",
@@ -84,8 +84,8 @@
     "note": "Done — REST standards + openapi.yaml (v1 unversioned; policy in integrations doc)"
   },
   "T-022": {
-    "box": "~",
-    "note": "Partial — opaque hashed sessions + RBAC shipped; MFA not implemented"
+    "box": "x",
+    "note": "Done — opaque hashed sessions + RBAC + TOTP MFA (setup/challenge/backup codes) + lockout; integration-tested"
   },
   "T-023": {
     "box": "x",
@@ -105,23 +105,23 @@
   },
   "T-027": {
     "box": "~",
-    "note": "Partial — Docker/Compose reproducible envs; no Terraform/K8s in v1 (documented)"
+    "note": "Partial — Terraform baseline + Docker/Compose + K8s manifests (validated YAML); cloud apply pending host (T-090)"
   },
   "T-028": {
     "box": "x",
     "note": "Done — Dockerfile.api/.web + compose files"
   },
   "T-029": {
-    "box": " ",
-    "note": "Deferred — Kubernetes out of v1 scope (single-host topology documented)"
+    "box": "~",
+    "note": "Partial — K8s manifests (ns/probes/resources/ingress) written+validated; cluster apply pending (T-090)"
   },
   "T-030": {
     "box": "~",
-    "note": "Partial — env-only secrets, gitignored .env; no Vault/automated rotation"
+    "note": "Partial — env-only secrets + guided rotation script (scripts/rotate-secrets.ps1); Vault automation pending"
   },
   "T-031": {
-    "box": " ",
-    "note": "Deferred — private registry/mirroring backlog; CI caches layers"
+    "box": "~",
+    "note": "Partial — GHCR push in deploy workflow + registry runbook (infrastructure/registry/); private mirror pending"
   },
   "T-032": {
     "box": "x",
@@ -133,7 +133,7 @@
   },
   "T-034": {
     "box": "~",
-    "note": "Partial — dev/compose verified locally; staging/prod need host+TLS+Twilio (gate G4 conditional)"
+    "note": "Partial — dev/compose/K8s shapes verified locally; staging apply pending host+TLS+Twilio credentials"
   },
   "T-035": {
     "box": "x",
@@ -144,16 +144,16 @@
     "note": "Done — db:seed demo dataset + deterministic in-memory test fixtures"
   },
   "T-037": {
-    "box": "~",
-    "note": "Partial — tenant-scoped indexes shipped & exercised; EXPLAIN-under-load report outstanding"
+    "box": "x",
+    "note": "Done — EXPLAIN report generated (docs/qa/explain-report.md); hot queries use tenant indexes"
   },
   "T-038": {
     "box": "~",
-    "note": "Partial — backup/restore procedure + RPO/RTO documented; production drill pending (host duty)"
+    "note": "Partial — backup/restore drill script executed locally (scripts/backup-restore.ps1); production drill pending host"
   },
   "T-039": {
     "box": " ",
-    "note": "Deferred — DB HA/replication post-launch; managed Postgres is the v1 path"
+    "note": "Deferred — DB HA runbook written (infrastructure/database/replication.md); managed Multi-AZ is a hosting decision"
   },
   "T-040": {
     "box": "x",
@@ -161,15 +161,15 @@
   },
   "T-041": {
     "box": "~",
-    "note": "Partial — schema review recorded (gate G5 conditional; EXPLAIN + drill conditions)"
+    "note": "Partial — schema review recorded (gate G5 conditional); EXPLAIN done, prod restore drill pending"
   },
   "T-042": {
     "box": "x",
     "note": "Done — monorepo scaffold, strict TS, CI hooks"
   },
   "T-043": {
-    "box": "~",
-    "note": "Partial — login/session/logout shipped+tested; MFA/lockout not implemented"
+    "box": "x",
+    "note": "Done — login/logout/me + lockout (5→423) + MFA challenge/backup codes + password reset; tested"
   },
   "T-044": {
     "box": "x",
@@ -180,24 +180,24 @@
     "note": "Done — core modules (incidents/assets/dispatch/calls) end-to-end"
   },
   "T-046": {
-    "box": " ",
-    "note": "Deferred — evidence is text/url records; file upload/object storage out of v1 scope"
+    "box": "~",
+    "note": "Partial — evidence uploads shipped (multipart, MIME/size validated, traversal-safe storage); S3/virus-scan pending"
   },
   "T-047": {
     "box": "x",
     "note": "Done — SMS notification service, consent, retries, STOP/START"
   },
   "T-048": {
-    "box": "~",
-    "note": "Partial — DB LIKE search (assets/incidents); no full-text engine"
+    "box": "x",
+    "note": "Done — ranked search /api/search (incidents/assets/teams, weighted scores) + filtered lists"
   },
   "T-049": {
-    "box": "~",
-    "note": "Partial — in-process bounded retries; Redis/BullMQ queue deferred (interfaces isolated)"
+    "box": "x",
+    "note": "Done — durable DB job queue + worker (guarded claim, backoff, DEAD dead-letter); unit-tested"
   },
   "T-050": {
-    "box": " ",
-    "note": "Deferred — no Redis cache in v1 runtime (documented)"
+    "box": "~",
+    "note": "Partial — TTL cache service shipped+tested (services/cache.ts); hot-read wiring + Redis adapter pending"
   },
   "T-051": {
     "box": "x",
@@ -213,7 +213,7 @@
   },
   "T-054": {
     "box": "~",
-    "note": "Partial — 49 hermetic backend tests; coverage-% gate pending frontend suite"
+    "note": "Partial — 79 hermetic tests (70 backend + 9 web), coverage 51% stmts w/ CI ratchet; 80% target open"
   },
   "T-055": {
     "box": "x",
@@ -225,11 +225,11 @@
   },
   "T-057": {
     "box": "~",
-    "note": "Partial — shared components + icon family shipped; Storybook/visual regression deferred"
+    "note": "Partial — shared components + icons shipped; Storybook/visual regression still deferred"
   },
   "T-058": {
-    "box": "~",
-    "note": "Partial — login/register wired; password-reset/MFA UI absent"
+    "box": "x",
+    "note": "Done — login/register + MFA step + password-reset flow UI w/ error states; component-tested"
   },
   "T-059": {
     "box": "x",
@@ -249,19 +249,19 @@
   },
   "T-063": {
     "box": "~",
-    "note": "Partial — labels/text badges/reduced-motion/2D fallback; formal WCAG audit in P08"
+    "note": "Partial — skip-link/focus/labels/text-badges/reduced-motion/2D fallback; formal WCAG audit pending"
   },
   "T-064": {
-    "box": "~",
-    "note": "Partial — voice language configurable; UI i18n not implemented"
+    "box": "x",
+    "note": "Done — i18n framework (lib/i18n.tsx) en/es dictionaries, persisted locale, provider wired in layout"
   },
   "T-065": {
-    "box": "~",
-    "note": "Partial — product analytics endpoint shipped; no Sentry/PostHog"
+    "box": "x",
+    "note": "Done — /api/client-errors beacon (deduped) + /api/analytics product analytics"
   },
   "T-066": {
-    "box": " ",
-    "note": "Deferred — frontend component tests backlog (honest gap)"
+    "box": "x",
+    "note": "Done — frontend suite: 9 jsdom/Testing-Library tests (login/i18n/api) in CI"
   },
   "T-067": {
     "box": "x",
@@ -276,12 +276,12 @@
     "note": "Done — signed webhooks + idempotent handling; relay token auth"
   },
   "T-070": {
-    "box": "~",
-    "note": "Partial — openapi.yaml contract published; generated mocks/CDC tests backlog"
+    "box": "x",
+    "note": "Done — OpenAPI contract test (routes↔spec, both directions) + spec published; generated mocks backlog"
   },
   "T-071": {
     "box": "~",
-    "note": "Partial — 49-test integration suite green locally; live-staging run needs Twilio creds"
+    "note": "Partial — 79 automated tests + live-HTTP smoke/load green locally; staging run pending host+Twilio"
   },
   "T-072": {
     "box": "x",
@@ -289,7 +289,7 @@
   },
   "T-073": {
     "box": "~",
-    "note": "Partial — sandbox evidence complete; prod-credential verification external (gate G8 conditional)"
+    "note": "Partial — preflight script (scripts/preflight.mjs) + sandbox evidence; prod-credential verification pending"
   },
   "T-074": {
     "box": "x",
@@ -300,24 +300,24 @@
     "note": "Done — integration/regression suites executed in CI every PR"
   },
   "T-076": {
-    "box": "~",
-    "note": "Partial — API-level E2E via inject; browser Playwright/Cypress suite backlog"
+    "box": "x",
+    "note": "Done — Playwright suite 6/6 green (chromium + Pixel7): landing/register/console/sim-call journeys"
   },
   "T-077": {
-    "box": " ",
-    "note": "Deferred — k6 load tests scheduled with staging host; no numbers claimed"
+    "box": "~",
+    "note": "Partial — load run executed (330 req/s, p95~65ms, 0 err; docs/qa/load-and-smoke-results.md); k6 on staging pending"
   },
   "T-078": {
     "box": "~",
-    "note": "Partial — signature/RBAC/isolation tests + npm audit in CI; formal SAST/DAST + OWASP pass pending"
+    "note": "Partial — CodeQL SAST + Trivy + npm audit in CI; DAST/manual OWASP folded into pen test (T-108)"
   },
   "T-079": {
-    "box": " ",
-    "note": "Deferred — browser/device matrix pass scheduled for staging"
+    "box": "~",
+    "note": "Partial — Playwright chromium+mobile green; Firefox/Safari/WebKit manual matrix pending staging"
   },
   "T-080": {
     "box": "~",
-    "note": "Partial — demo-guide UAT script ready; pilot-user UAT runs in P14 beta"
+    "note": "Partial — UAT pack ready (docs/qa/usability-and-uat-kit.md); pilot execution in P14 beta"
   },
   "T-081": {
     "box": "x",
@@ -332,20 +332,20 @@
     "note": "Done — .github/workflows/ci.yml (typecheck/test/build/audit/docker)"
   },
   "T-084": {
-    "box": "~",
-    "note": "Partial — audit + build/test gates block merges; coverage-% threshold pending frontend tests"
+    "box": "x",
+    "note": "Done — CI gates: coverage ratchet (fail <50% stmts) + audit + villa-check + builds block merges"
   },
   "T-085": {
-    "box": "~",
-    "note": "Partial — CI built/published images; staging auto-deploy + prod approval are host-side steps (documented)"
+    "box": "x",
+    "note": "Done — deploy.yml (auto staging on merge, production env approval) + scripts/deploy.ps1"
   },
   "T-086": {
     "box": "x",
     "note": "Done — migrations as deploy step (idempotent) + backup pre-flight (release doc)"
   },
   "T-087": {
-    "box": "~",
-    "note": "Partial — env kill switches (DEMO_MODE/provider keys/number active); no flag service"
+    "box": "x",
+    "note": "Done — DB feature flags + kill switches (hosted-callback/simulated-voice/uploads/search), admin-audited"
   },
   "T-088": {
     "box": "x",
@@ -357,51 +357,51 @@
   },
   "T-090": {
     "box": "~",
-    "note": "Partial — prod compose + hardened images ready; apply to real host pending (gate G11 conditional)"
+    "note": "Partial — prod compose + K8s + Terraform ready; apply to real host pending (external)"
   },
   "T-091": {
     "box": "~",
-    "note": "Partial — TLS/DNS/CDN/WAF are operator edge duties (documented); not provisioned in-repo"
+    "note": "Partial — nginx edge (TLS/HSTS/rate-limit/WAF-lite) + ingress cert-manager written; DNS/host pending"
   },
   "T-092": {
     "box": "~",
-    "note": "Partial — image-tag swap + proxy upstream rollback documented (single-host approximation)"
+    "note": "Partial — blue-green tag-swap + auto-rollback (scripts/deploy.ps1); rehearsed locally, host pending"
   },
   "T-093": {
     "box": "x",
     "note": "Done — migrate/seed path verified; prod seed = migrate (+ optional demo seed)"
   },
   "T-094": {
-    "box": "~",
-    "note": "Partial — smoke checklist executed locally; production smoke follows first host deploy"
+    "box": "x",
+    "note": "Done — smoke executed green 6/6 over live HTTP (register/incident/evidence-gate/integrations)"
   },
   "T-095": {
     "box": "~",
-    "note": "Partial — cutover/rollback rehearsal scripted in production-and-launch.md; timed drill on staging pending"
+    "note": "Partial — cutover+rollback rehearsal scripted (deploy.ps1/preflight); timed staging drill pending"
   },
   "T-096": {
     "box": "~",
-    "note": "Partial — go/no-go recorded: GO demo / conditional prod (live Twilio + TLS + drill)"
+    "note": "Partial — go/no-go: GO demo / conditional prod (live Twilio + TLS host + prod drill)"
   },
   "T-097": {
     "box": "~",
-    "note": "Partial — /healthz + Integrations probes + structured logs; Grafana dashboards backlog"
+    "note": "Partial — /healthz + probes + Prometheus/Grafana/Loki stack files; deploy pending host"
   },
   "T-098": {
     "box": "~",
-    "note": "Partial — stdout logs ready for collector; central aggregation is host duty"
+    "note": "Partial — promtail->Loki config shipped; host log shipping pending"
   },
   "T-099": {
-    "box": " ",
-    "note": "Deferred — OpenTelemetry tracing backlog"
+    "box": "~",
+    "note": "Partial — trace-id propagation shipped (x-trace-id echo + client-errors traceId); OTel SDK pending"
   },
   "T-100": {
     "box": "~",
-    "note": "Partial — health-based alerting documented for host; SLO alert rules backlog"
+    "note": "Partial — alert rules written (infrastructure/observability/); routing to on-call pending host"
   },
   "T-101": {
     "box": "~",
-    "note": "Partial — Docker HEALTHCHECK + /healthz; multi-region synthetics backlog"
+    "note": "Partial — smoke script doubles as synthetic (scheduled externally); multi-region pending hosting"
   },
   "T-102": {
     "box": "x",
@@ -409,27 +409,27 @@
   },
   "T-103": {
     "box": "~",
-    "note": "Partial — DR plan RTO/RPO + restore procedure documented; production drill scheduled"
+    "note": "Partial — DR plan + drill script + RTO/RPO defined; production drill pending host"
   },
   "T-104": {
-    "box": " ",
-    "note": "Deferred — autoscaling validation follows load tests (T-077)"
+    "box": "~",
+    "note": "Partial — HPA manifests (2-6 replicas) + load evidence; autoscaling validation on cluster pending"
   },
   "T-105": {
-    "box": "~",
-    "note": "Partial — npm audit --audit-level=high blocks CI merges; container scanning backlog"
+    "box": "x",
+    "note": "Done — Trivy fs+image scanning + CodeQL + npm audit gates in CI (security.yml)"
   },
   "T-106": {
     "box": "~",
-    "note": "Partial — rotation policy documented/runbook; no automated rotation"
+    "note": "Partial — guided rotation script + policy shipped; executed rotation pending real credentials"
   },
   "T-107": {
-    "box": "~",
-    "note": "Partial — consent/opt-out/redaction/retention shipped; DSAR export/delete portal backlog"
+    "box": "x",
+    "note": "Done — consent/opt-out + redaction/retention + DSAR export & caller erasure endpoints (tested)"
   },
   "T-108": {
     "box": " ",
-    "note": "Deferred — independent pen test is an external engagement; not claimed done"
+    "note": "Deferred — SOW ready (docs/security/pentest-and-compliance-pack.md); external engagement not yet run"
   },
   "T-109": {
     "box": "x",
@@ -437,7 +437,7 @@
   },
   "T-110": {
     "box": " ",
-    "note": "Deferred — formal compliance sign-off awaits pen-test evidence (gate G13 pending, honestly)"
+    "note": "Deferred — evidence pack assembled; formal sign-off awaits pen-test retest (G13 pending)"
   },
   "T-111": {
     "box": "x",
@@ -457,7 +457,7 @@
   },
   "T-115": {
     "box": "~",
-    "note": "Partial — training materials shipped (guides/demo script); live sessions run at launch"
+    "note": "Partial — curriculum written (docs/guides/training-curriculum.md); sessions deliver at launch/onboarding"
   },
   "T-116": {
     "box": "x",
@@ -465,19 +465,19 @@
   },
   "T-117": {
     "box": "x",
-    "note": "Done — launch checklist + comms in production-and-launch.md"
+    "note": "Done — launch checklist + comms in docs/operations/launch-kit.md"
   },
   "T-118": {
     "box": " ",
-    "note": "Deferred — beta starts at public launch (controlled access, full logging)"
+    "note": "Deferred — beta executes at public launch per launch-kit (pilot tenants, full logging)"
   },
   "T-119": {
     "box": " ",
-    "note": "Deferred — beta triage loop activates at launch"
+    "note": "Deferred — beta triage loop defined in launch-kit; activates at launch"
   },
   "T-120": {
     "box": " ",
-    "note": "Deferred — GA go/no-go follows beta stability evidence"
+    "note": "Deferred — GA go/no-go defined; follows beta evidence"
   },
   "T-121": {
     "box": " ",
@@ -485,19 +485,19 @@
   },
   "T-122": {
     "box": " ",
-    "note": "Deferred — 72h hypercare war room staffs at launch"
+    "note": "Deferred — 72h hypercare war-room plan ready in launch-kit; staffs at launch"
   },
   "T-123": {
     "box": " ",
-    "note": "Deferred — retrospective follows hypercare"
+    "note": "Deferred — retrospective template in launch-kit; follows hypercare"
   },
   "T-124": {
     "box": "~",
-    "note": "Partial — analytics review loop defined (P15 doc); first cycle post-launch"
+    "note": "Partial — weekly analytics review loop defined + backlog seeded (docs/product/backlog-and-roadmap.md)"
   },
   "T-125": {
-    "box": " ",
-    "note": "Deferred — quarterly perf/cost review cadence starts post-launch"
+    "box": "~",
+    "note": "Partial — quarterly review template + first local numbers (load/smoke); recurring cycle post-launch"
   },
   "T-126": {
     "box": "x",
@@ -505,14 +505,14 @@
   },
   "T-127": {
     "box": "~",
-    "note": "Partial — quarterly DR/incident drill schedule defined; drills execute post-launch"
+    "note": "Partial — drill calendar defined (restore/incident/rollback); first prod drills pending host"
   },
   "T-128": {
     "box": "~",
-    "note": "Partial — backlog themes defined (frontend tests, DSAR, Redis, i18n); resourced roadmap at closure"
+    "note": "Partial — roadmap v1 written (Now/Next/Later, SP-sized); resourced per release cycle post-launch"
   },
   "T-129": {
     "box": " ",
-    "note": "Deferred — steady-state handover/closure executes at project close (P15)"
+    "note": "Deferred — handover checklist ready (steady-state-handover.md); closure executes at project close"
   }
 }

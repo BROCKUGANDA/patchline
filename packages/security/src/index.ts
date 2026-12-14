@@ -129,6 +129,88 @@ export function maskPhone(phone: string | null | undefined): string | null {
   return digits.length >= 4 ? `•••${digits.slice(-4)}` : "•••";
 }
 
+/** Generates a random base32 TOTP secret (for authenticator apps). */
+export function newTotpSecret(): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bytes = randomBytes(20);
+  let out = "";
+  let buffer = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    buffer = (buffer << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      out += alphabet[(buffer >>> bits) & 31];
+    }
+  }
+  return out;
+}
+
+function base32Decode(input: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const clean = input.toUpperCase().replace(/=+$/, "");
+  const out: number[] = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const ch of clean) {
+    const value = alphabet.indexOf(ch);
+    if (value < 0) throw new Error("invalid base32");
+    buffer = (buffer << 5) | value;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((buffer >>> bits) & 0xff);
+    }
+  }
+  return Buffer.from(out);
+}
+
+function totpCode(secret: string, counter: number, digits = 6): string {
+  const key = base32Decode(secret);
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(counter));
+  const mac = createHmac("sha1", key).update(msg).digest();
+  const offset = mac[mac.length - 1]! & 0x0f;
+  const binary =
+    (((mac[offset]! & 0x7f) << 24) | ((mac[offset + 1]! & 0xff) << 16) | ((mac[offset + 2]! & 0xff) << 8) | (mac[offset + 3]! & 0xff)) >>> 0;
+  return String(binary % 10 ** digits).padStart(digits, "0");
+}
+
+/**
+ * Verifies a TOTP code with a ±1 step window (30s steps). Constant-time per
+ * candidate. Rejects non-numeric/short inputs without throwing.
+ */
+export function verifyTotp(secret: string, code: string, options: { now?: number; window?: number; digits?: number } = {}): boolean {
+  const digits = options.digits ?? 6;
+  const window = options.window ?? 1;
+  const clean = (code ?? "").replace(/\s/g, "");
+  if (!/^\d+$/.test(clean) || clean.length !== digits) return false;
+  let counter: number;
+  try {
+    counter = Math.floor((options.now ?? Date.now()) / 1000 / 30);
+  } catch {
+    return false;
+  }
+  const provided = Buffer.from(clean, "utf8");
+  for (let delta = -window; delta <= window; delta += 1) {
+    const candidate = Buffer.from(totpCode(secret, counter + delta, digits), "utf8");
+    if (candidate.length === provided.length && timingSafeEqual(candidate, provided)) return true;
+  }
+  return false;
+}
+
+/** Generates single-use MFA backup codes (plaintext returned once; store hashes). */
+export function newBackupCodes(count = 8): string[] {
+  return Array.from({ length: count }, () => randomBytes(4).toString("hex").toUpperCase().replace(/(.{4})/, "$1-"));
+}
+
+/** Builds the otpauth:// URI for authenticator enrolment. */
+export function totpUri(issuer: string, account: string, secret: string): string {
+  const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(account)}`;
+  return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`;
+}
+
 /** Fixed-window in-memory rate limiter; Redis-backed in multi-instance deploys. */
 export class WindowRateLimiter {
   private hits = new Map<string, { count: number; resetAt: number }>();

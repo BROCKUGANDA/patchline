@@ -56,7 +56,7 @@ Every task has a stable ID (T-001 … T-129), an owner role, a priority (Critica
 
 ## Program execution status (2026-12-14)
 
-- Audited against the PATCHLINE codebase: **65 Done - 43 Partial - 21 Deferred/Not started** (129 tasks).
+- Audited against the PATCHLINE codebase: **82 Done - 36 Partial - 11 Deferred/Not started** (129 tasks).
 - Markdown checklists and E2E_Platform_ToDo_Master.xlsx (Master To-Do column H) are synchronised; verify anytime with `npm run villa:check`.
-- Evidence: PRD/UX/architecture baselines + ADRs, OpenAPI spec, Dockerfiles + prod compose, CI workflow (typecheck/tests/builds/audit/Docker), runbooks, user guide, CHANGELOG.
+- Evidence: PRD/UX/architecture baselines + ADRs, OpenAPI spec + contract tests, Dockerfiles/K8s/Terraform/observability artefacts, CI/CD + CodeQL/Trivy + coverage ratchet, 79 automated tests (backend+web) + Playwright 6/6 + live smoke/load, MFA/lockout/reset, DSAR, uploads, ranked search, job queue/cache/flags/telemetry, runbooks/kits, CHANGELOG.
 - Deferred items are external-condition or post-launch work (live Twilio field test, pen test, load/browser/UAT passes, frontend tests, K8s/registry) - recorded honestly, never marked done without evidence.

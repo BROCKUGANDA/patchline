@@ -563,3 +563,134 @@ paths:
       responses:
         '204': { description: No content }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/auth/mfa/setup:
+    post:
+      summary: Begin MFA enrolment (returns TOTP secret + otpauth URI)
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/enable:
+    post:
+      summary: Confirm MFA with a TOTP code; returns single-use backup codes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/mfa/disable:
+    post:
+      summary: Disable MFA (requires a current TOTP code)
+      responses:
+        '200': { description: OK }
+  /api/auth/mfa/verify:
+    post:
+      summary: Complete MFA challenge (TOTP or backup code) after login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeToken, code]
+              properties:
+                challengeToken: { type: string }
+                code: { type: string }
+      responses:
+        '200': { description: Session issued }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/password-reset/request:
+    post:
+      summary: Request a password reset token (enumeration-safe response)
+      security: []
+      responses:
+        '200': { description: OK }
+  /api/auth/password-reset/confirm:
+    post:
+      summary: Confirm password reset; invalidates existing sessions
+      security: []
+      responses:
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/search:
+    get:
+      summary: Ranked cross-entity search (incidents/assets/teams with scores)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
+      responses:
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/incidents/{id}/evidence/upload:
+    post:
+      summary: Upload evidence file (multipart; jpeg/png/webp/pdf/txt, 10MB)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Stored }
+        '415': { description: Unsupported media type }
+  /api/privacy/export:
+    get:
+      summary: Tenant data export for DSAR (REVIEWER+)
+      responses:
+        '200': { description: JSON export }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/privacy/erase-caller:
+    post:
+      summary: Erase/anonymise a caller's personal data (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: '+15551234567' }
+      responses:
+        '200': { description: Erasure counts }
+  /api/flags:
+    get:
+      summary: Effective feature flags for the caller's tenant
+      responses:
+        '200': { description: OK }
+  /api/flags/{key}:
+    put:
+      summary: Set a feature flag (ADMIN; scope tenant|global)
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/client-errors:
+    post:
+      summary: Report a client-side error (fire-and-forget beacon)
+      security: []
+      responses:
+        '201': { description: Stored }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    get:
+      summary: List captured client errors (REVIEWER+)
+      responses:
+        '200': { description: OK }
+  /api/jobs:
+    get:
+      summary: List background jobs for the tenant (OPERATOR+)
+      responses:
+        '200': { description: OK }
+  /api/auth/demo-accounts:
+    get:
+      summary: Seeded demo account listing (empty unless DEMO_MODE)
+      security: []
+      responses:
+        '200': { description: OK }

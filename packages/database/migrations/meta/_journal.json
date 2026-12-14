@@ -8,6 +8,20 @@
       "when": 1796666290210,
       "tag": "0000_massive_jack_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797269461048,
+      "tag": "0001_lumpy_xavin",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797269729073,
+      "tag": "0002_safe_xorn",
+      "breakpoints": true
     }
   ]
 }

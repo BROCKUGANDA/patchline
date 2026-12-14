@@ -81,6 +81,31 @@ export function IncidentDetailView() {
     }
   }
 
+  async function uploadEvidence(file: File | null) {
+    if (!id || !file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001"}/api/incidents/${id}/evidence/upload`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error ?? `Upload failed (${res.status})`);
+      }
+      haptic(12);
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function verify(outcome: "PASS" | "FAIL") {
     if (!id || verificationNotes.trim().length < 3) return;
     setBusy(true);
@@ -185,6 +210,17 @@ export function IncidentDetailView() {
                 </select>
                 <input className="input grow" placeholder="What did the field see? (required for verification)" value={evidenceText} onChange={(e) => setEvidenceText(e.target.value)} aria-label="Evidence content" />
                 <button className="btn" disabled={busy || evidenceText.trim().length < 3} onClick={() => void addEvidence()}>Attach</button>
+                <label className="btn" style={{ cursor: busy ? "wait" : "pointer" }}>
+                  Upload photo/PDF
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf,text/plain"
+                    style={{ display: "none" }}
+                    disabled={busy}
+                    aria-label="Upload evidence file"
+                    onChange={(e) => void uploadEvidence(e.target.files?.[0] ?? null)}
+                  />
+                </label>
               </div>
             </div>
           </section>

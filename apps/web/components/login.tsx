@@ -14,14 +14,21 @@ const DEMO = [
   { role: "Field technician", email: "field@patchline.demo" },
 ];
 
+type LoginMode = "login" | "register" | "mfa" | "reset-request" | "reset-confirm";
+
 export function Login() {
   const router = useRouter();
   const { me, loading } = useSession();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<LoginMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [tenantName, setTenantName] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -33,11 +40,45 @@ export function Login() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       if (mode === "login") {
-        await api("/api/auth/login", { method: "POST", json: { email, password } });
-      } else {
+        const res = await api<{ mfaRequired?: boolean; challengeToken?: string }>("/api/auth/login", {
+          method: "POST",
+          json: { email, password },
+        });
+        if (res.mfaRequired && res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setMode("mfa");
+          setBusy(false);
+          return;
+        }
+      } else if (mode === "register") {
         await api("/api/auth/register", { method: "POST", json: { email, password, name, tenantName } });
+      } else if (mode === "mfa") {
+        await api("/api/auth/mfa/verify", { method: "POST", json: { challengeToken, code: mfaCode } });
+      } else if (mode === "reset-request") {
+        const res = await api<{ demoResetToken?: string }>("/api/auth/password-reset/request", {
+          method: "POST",
+          json: { email },
+        });
+        setResetToken(res.demoResetToken ?? "");
+        setNotice(
+          res.demoResetToken
+            ? "Demo mode: your reset token is pre-filled below. In production it would be sent out-of-band."
+            : "If an account exists for that email, a reset link/token has been issued.",
+        );
+        setMode("reset-confirm");
+        setBusy(false);
+        return;
+      } else if (mode === "reset-confirm") {
+        await api("/api/auth/password-reset/confirm", { method: "POST", json: { token: resetToken, newPassword } });
+        setNotice("Password updated. Sign in with your new password.");
+        setMode("login");
+        setPassword("");
+        setNewPassword("");
+        setBusy(false);
+        return;
       }
       window.location.href = "/console/";
     } catch (err) {
@@ -73,12 +114,34 @@ export function Login() {
           </div>
         </div>
 
-        <form className="panel p-24 stack" onSubmit={submit} aria-label={mode === "login" ? "Sign in" : "Create organisation"}>
+        <form
+          className="panel p-24 stack"
+          onSubmit={submit}
+          aria-label={
+            mode === "login"
+              ? "Sign in"
+              : mode === "register"
+                ? "Create organisation"
+                : mode === "mfa"
+                  ? "Two-factor verification"
+                  : "Reset password"
+          }
+        >
           <div className="row spread">
-            <h2>{mode === "login" ? "Sign in" : "Create organisation"}</h2>
-            <button type="button" className="btn ghost" onClick={() => setMode(mode === "login" ? "register" : "login")}>
-              {mode === "login" ? "New organisation" : "Have an account?"}
-            </button>
+            <h2>
+              {mode === "login"
+                ? "Sign in"
+                : mode === "register"
+                  ? "Create organisation"
+                  : mode === "mfa"
+                    ? "Two-factor verification"
+                    : "Reset password"}
+            </h2>
+            {(mode === "login" || mode === "register") && (
+              <button type="button" className="btn ghost" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+                {mode === "login" ? "New organisation" : "Have an account?"}
+              </button>
+            )}
           </div>
           {mode === "register" && (
             <>
@@ -92,18 +155,85 @@ export function Login() {
               </label>
             </>
           )}
-          <label className="field">
-            <span>Email</span>
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} />
-          </label>
-          {error && <div className="badge bad" role="alert">{error}</div>}
+          {(mode === "login" || mode === "register" || mode === "reset-request") && (
+            <>
+              <label className="field">
+                <span>Email</span>
+                <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+              </label>
+              {mode !== "reset-request" && (
+                <label className="field">
+                  <span>Password</span>
+                  <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+                </label>
+              )}
+            </>
+          )}
+          {mode === "mfa" && (
+            <label className="field">
+              <span>Authenticator or backup code</span>
+              <input
+                className="input"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                required
+                autoComplete="one-time-code"
+                inputMode="text"
+                aria-describedby="mfa-hint"
+              />
+              <span className="tiny muted" id="mfa-hint">
+                Enter the 6-digit code from your authenticator app, or a single-use backup code.
+              </span>
+            </label>
+          )}
+          {mode === "reset-confirm" && (
+            <>
+              <label className="field">
+                <span>Reset token</span>
+                <input className="input" value={resetToken} onChange={(e) => setResetToken(e.target.value)} required autoComplete="off" />
+              </label>
+              <label className="field">
+                <span>New password</span>
+                <input className="input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
+              </label>
+            </>
+          )}
+          {notice && (
+            <div className="badge" role="status" style={{ borderColor: "var(--teal, #58d8ca)", color: "var(--teal, #58d8ca)" }}>
+              {notice}
+            </div>
+          )}
+          {error && (
+            <div className="badge bad" role="alert">
+              {error}
+            </div>
+          )}
           <button className="btn primary" type="submit" disabled={busy}>
-            {busy ? "Working…" : mode === "login" ? "Sign in" : "Create organisation"}
+            {busy
+              ? "Working…"
+              : mode === "login"
+                ? "Sign in"
+                : mode === "register"
+                  ? "Create organisation"
+                  : mode === "mfa"
+                    ? "Verify"
+                    : mode === "reset-request"
+                      ? "Request reset token"
+                      : "Set new password"}
           </button>
+          {(mode === "login" || mode === "mfa" || mode === "reset-request" || mode === "reset-confirm") && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                setError(null);
+                setNotice(null);
+                setMode(mode === "login" ? "reset-request" : "login");
+              }}
+            >
+              {mode === "login" ? "Forgot password?" : "Back to sign in"}
+            </button>
+          )}
           <p className="tiny muted" style={{ margin: 0 }}>
             Sessions are httpOnly cookies with server-side expiry. No credentials are stored in the browser.
           </p>

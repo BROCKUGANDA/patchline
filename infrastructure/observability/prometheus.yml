@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alert-rules.yml
+
+scrape_configs:
+  - job_name: patchline-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:3001"]
+  - job_name: blackbox-healthz
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - "http://api:3001/healthz"

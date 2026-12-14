@@ -1,0 +1,54 @@
+# PATCHLINE observability stack (T-097/T-098/T-100). Optional profile:
+#   docker compose -f infrastructure/docker/docker-compose.prod.yml \
+#                  -f infrastructure/observability/docker-compose.observability.yml up -d
+# Prometheus scrapes /metrics exporters; Loki ingests container logs; Grafana
+# ships with PATCHLINE dashboards + alert rules. Production: use managed
+# equivalents (AMP/Grafana Cloud/CloudWatch) with the same file layout.
+services:
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - prom-data:/prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.1.1
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3101:3100"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana-provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3002:3000"
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+  # Log shipper: tail Docker stdout JSON -> Loki (PII already minimised upstream)
+  promtail:
+    image: grafana/promtail:3.1.1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+volumes:
+  prom-data:
+  grafana-data:

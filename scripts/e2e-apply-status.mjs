@@ -24,9 +24,9 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
     if (!m) continue;
     const entry = map[m[1]];
     if (!entry) { missing.push(m[1]); continue; }
-    const suffix = ` — ${entry.note}`;
-    if (!lines[i].includes(suffix)) lines[i] = `${lines[i].replace(/^- \[.\]/, `- [${entry.box}]`)}${suffix}`;
-    else lines[i] = lines[i].replace(/^- \[.\]/, `- [${entry.box}]`);
+    // Strip any previous status note so re-runs replace rather than append.
+    const base = lines[i].replace(/^- \[.\]/, `- [${entry.box}]`).replace(/\s+—\s*(Done|Partial|Deferred|Not started)\b.*$/, "");
+    lines[i] = `${base} — ${entry.note}`;
     changed = true;
     applied += 1;
   }

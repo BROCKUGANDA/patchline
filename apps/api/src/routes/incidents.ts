@@ -1,5 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { createWriteStream } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { extname, join as pathJoin, resolve as pathResolve } from "node:path";
+import { pipeline } from "node:stream/promises";
 import {
   EvidenceInputSchema,
   IncidentFilterSchema,
@@ -54,6 +58,48 @@ const summarySelect = {
 };
 
 export async function incidentRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/search", async (request, reply) => {
+    if (!requireAuth(request, reply)) return;
+    const tenantId = tenantScope(request);
+    const qRaw = String((request.query as { q?: string }).q ?? "").trim();
+    if (qRaw.length < 2) return reply.code(400).send({ error: "q must be at least 2 characters" });
+    const needle = `%${qRaw.toLowerCase()}%`;
+    const incidents = await app.db.execute(sql`
+      SELECT id, reference, title, category::text AS category, status::text AS status, location_text AS "locationText",
+             (CASE WHEN lower(title) LIKE ${needle} THEN 3 ELSE 0 END
+            + CASE WHEN lower(reference) LIKE ${needle} THEN 5 ELSE 0 END
+            + CASE WHEN lower(location_text) LIKE ${needle} THEN 2 ELSE 0 END
+            + CASE WHEN lower(description) LIKE ${needle} THEN 1 ELSE 0 END) AS score
+      FROM incidents
+      WHERE tenant_id = ${tenantId} AND (
+        lower(title) LIKE ${needle} OR lower(reference) LIKE ${needle}
+        OR lower(location_text) LIKE ${needle} OR lower(description) LIKE ${needle})
+      ORDER BY score DESC, created_at DESC LIMIT 25`);
+    const assets = await app.db.execute(sql`
+      SELECT id, code, name, category::text AS category, location_name AS "locationName",
+             (CASE WHEN lower(code) LIKE ${needle} THEN 5 ELSE 0 END
+            + CASE WHEN lower(name) LIKE ${needle} THEN 3 ELSE 0 END
+            + CASE WHEN lower(location_name) LIKE ${needle} THEN 2 ELSE 0 END
+            + CASE WHEN lower(description) LIKE ${needle} THEN 1 ELSE 0 END) AS score
+      FROM infrastructure_assets
+      WHERE tenant_id = ${tenantId} AND archived_at IS NULL AND (
+        lower(code) LIKE ${needle} OR lower(name) LIKE ${needle}
+        OR lower(location_name) LIKE ${needle} OR lower(description) LIKE ${needle})
+      ORDER BY score DESC, name ASC LIMIT 25`);
+    const teams = await app.db.execute(sql`
+      SELECT id, name, coverage_area AS "coverageArea",
+             (CASE WHEN lower(name) LIKE ${needle} THEN 3 ELSE 0 END
+            + CASE WHEN lower(coverage_area) LIKE ${needle} THEN 2 ELSE 0 END) AS score
+      FROM teams
+      WHERE tenant_id = ${tenantId} AND (lower(name) LIKE ${needle} OR lower(coverage_area) LIKE ${needle})
+      ORDER BY score DESC, name ASC LIMIT 25`);
+    return {
+      incidents: (incidents.rows as any[]).map((r) => ({ ...r, kind: "incident" as const })),
+      assets: (assets.rows as any[]).map((r) => ({ ...r, kind: "asset" as const })),
+      teams: (teams.rows as any[]).map((r) => ({ ...r, kind: "team" as const })),
+    };
+  });
+
   app.get("/api/incidents", async (request, reply) => {
     if (!requireAuth(request, reply)) return;
     const tenantId = tenantScope(request);
@@ -143,6 +189,35 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
     if (!result.ok) return reply.code(409).send({ error: result.error });
     app.eventBus.publish(tenantId, "incident.status", { incidentId: id, status: parsed.data.status });
     return { ok: true, from: result.from };
+  });
+
+  app.post("/api/incidents/:id/evidence/upload", async (request, reply) => {
+    if (!requireAuth(request, reply)) return;
+    const tenantId = tenantScope(request);
+    const { id } = request.params as { id: string };
+    const inc = await app.db.select({ id: schema.incidents.id }).from(schema.incidents).where(and(eq(schema.incidents.id, id), eq(schema.incidents.tenantId, tenantId))).limit(1);
+    if (!inc[0]) return reply.code(404).send({ error: "Incident not found" });
+    const data = await request.file();
+    if (!data) return reply.code(400).send({ error: "file field required" });
+    const allowed = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"]);
+    if (!allowed.has(data.mimetype)) {
+      return reply.code(415).send({ error: `Unsupported file type: ${data.mimetype}` });
+    }
+    const safeExt = (extname(data.filename) || ".bin").replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".bin";
+    const uploadsRoot = pathResolve(process.cwd(), "data", "uploads", tenantId, id);
+    await mkdir(uploadsRoot, { recursive: true });
+    const storedName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${safeExt}`;
+    const target = pathJoin(uploadsRoot, storedName);
+    if (!target.startsWith(uploadsRoot)) return reply.code(400).send({ error: "Invalid filename" });
+    await pipeline(data.file, createWriteStream(target));
+    const url = `/uploads/${tenantId}/${id}/${storedName}`;
+    const rows = await app.db
+      .insert(schema.incidentEvidence)
+      .values({ tenantId, incidentId: id, kind: "PHOTO", content: `Uploaded ${data.filename} (${data.mimetype})`, url, submittedBy: request.auth!.user.name })
+      .returning();
+    await recordAudit(app.db, { tenantId, incidentId: id, actorType: "FIELD", actorId: request.auth!.user.id, actorName: request.auth!.user.name, action: "EVIDENCE_UPLOADED", detail: `${data.filename} -> ${url}` });
+    app.eventBus.publish(tenantId, "incident.evidence", { incidentId: id, kind: "PHOTO" });
+    return reply.code(201).send({ evidence: rows[0], storedAs: url });
   });
 
   app.post("/api/incidents/:id/evidence", async (request, reply) => {

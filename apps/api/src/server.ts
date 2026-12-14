@@ -4,6 +4,7 @@ import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
+import multipart from "@fastify/multipart";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { getDbHandle } from "@patchline/database";
@@ -18,6 +19,8 @@ import { overviewRoutes } from "./routes/overview.ts";
 import { voiceRoutes } from "./routes/voice.ts";
 import { devRoutes } from "./routes/dev.ts";
 import { callbackRoutes } from "./routes/callback.ts";
+import { privacyRoutes } from "./routes/privacy.ts";
+import { platformRoutes } from "./routes/platform.ts";
 import { resolveSession, SESSION_COOKIE } from "./auth.ts";
 import { workOrderAdapter } from "./providers.ts";
 
@@ -38,6 +41,7 @@ export async function buildServer(opts: { logger?: boolean } = {}) {
   await app.register(cookie);
   await app.register(rateLimit, { max: 240, timeWindow: "1 minute" });
   await app.register(websocket);
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
   app.addContentTypeParser(["application/x-www-form-urlencoded", "text/xml"], { parseAs: "string" }, (_req, body, done) => {
     const text = body.toString();
@@ -61,6 +65,18 @@ export async function buildServer(opts: { logger?: boolean } = {}) {
   await app.register(voiceRoutes);
   await app.register(devRoutes);
   await app.register(callbackRoutes);
+  await app.register(privacyRoutes);
+  await app.register(platformRoutes);
+
+  // Correlation/trace propagation (T-099 groundwork): honour inbound
+  // x-request-id/x-trace-id, otherwise mint one; echo it on every response
+  // and attach it to child loggers via Fastify's request id.
+  app.addHook("onRequest", async (request, reply) => {
+    const incoming = request.headers["x-trace-id"] ?? request.headers["x-request-id"];
+    const traceId = typeof incoming === "string" && incoming.trim() ? incoming.trim().slice(0, 100) : request.id;
+    (request as unknown as { traceId: string }).traceId = traceId;
+    reply.header("x-trace-id", traceId);
+  });
 
   const webDist = resolve(process.cwd(), "apps", "web", "out");
   if (existsSync(webDist)) {

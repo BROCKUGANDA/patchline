@@ -1,11 +1,30 @@
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { LoginSchema, RegisterSchema } from "@patchline/contracts";
 import { schema } from "@patchline/database";
-import { hashPassword, newOpaqueToken, sha256, verifyPassword } from "@patchline/security";
+import {
+  hashPassword,
+  newBackupCodes,
+  newOpaqueToken,
+  newTotpSecret,
+  sha256,
+  totpUri,
+  verifyPassword,
+  verifyTotp,
+} from "@patchline/security";
 import { config } from "../config.ts";
-import { resolveSession, SESSION_COOKIE } from "../auth.ts";
+import { requireAuth, resolveSession, SESSION_COOKIE } from "../auth.ts";
 import { recordAudit } from "../audit.ts";
+
+const LOCKOUT_THRESHOLD = 5;
+const LOCKOUT_MS = 15 * 60_000;
+const MFA_CHALLENGE_TTL_MS = 5 * 60_000;
+const RESET_TTL_MS = 60 * 60_000;
+
+/** Case/space-insensitive backup-code fingerprint (stored as SHA-256 hash). */
+function backupCodeHash(code: string): string {
+  return sha256(code.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+}
 
 function slugify(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "org";
@@ -36,11 +55,152 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/auth/login", async (request, reply) => {
     const parsed = LoginSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "Invalid input" });
-    const rows = await app.db.select().from(schema.users).where(eq(schema.users.email, parsed.data.email.toLowerCase())).limit(1);
+    const email = parsed.data.email.toLowerCase();
+    const rows = await app.db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
     const user = rows[0];
-    const ok = user ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
-    if (!user || !ok) return reply.code(401).send({ error: "Invalid email or password" });
+    if (!user) return reply.code(401).send({ error: "Invalid email or password" });
+    const now = new Date();
+    if (user.lockedUntil && user.lockedUntil > now) {
+      return reply.code(423).send({ error: "Account temporarily locked due to repeated failed logins. Try again later.", code: "ACCOUNT_LOCKED" });
+    }
+    const ok = await verifyPassword(parsed.data.password, user.passwordHash);
+    if (!ok) {
+      const failures = (user.failedLoginCount ?? 0) + 1;
+      await app.db
+        .update(schema.users)
+        .set({ failedLoginCount: failures, lockedUntil: failures >= LOCKOUT_THRESHOLD ? new Date(now.getTime() + LOCKOUT_MS) : user.lockedUntil })
+        .where(eq(schema.users.id, user.id));
+      return reply.code(401).send({ error: "Invalid email or password" });
+    }
+    await app.db.update(schema.users).set({ failedLoginCount: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
+    if (user.mfaEnabled && user.mfaSecret) {
+      const challengeToken = newOpaqueToken("mfac");
+      await app.db.insert(schema.passwordResets).values({
+        userId: user.id,
+        tokenHash: sha256(challengeToken),
+        expiresAt: new Date(Date.now() + MFA_CHALLENGE_TTL_MS),
+      });
+      return reply.code(200).send({ ok: false, mfaRequired: true, challengeToken });
+    }
     return issueSession(app, reply, user.id, cfg.sessionTtlHours);
+  });
+
+  app.post("/api/auth/mfa/verify", async (request, reply) => {
+    const body = (request.body ?? {}) as { challengeToken?: string; code?: string };
+    const challengeToken = typeof body.challengeToken === "string" ? body.challengeToken : "";
+    const code = typeof body.code === "string" ? body.code : "";
+    if (!challengeToken || !code) return reply.code(400).send({ error: "challengeToken and code are required" });
+    const rows = await app.db
+      .select()
+      .from(schema.passwordResets)
+      .where(and(eq(schema.passwordResets.tokenHash, sha256(challengeToken)), isNull(schema.passwordResets.usedAt), gt(schema.passwordResets.expiresAt, new Date())))
+      .orderBy(desc(schema.passwordResets.createdAt))
+      .limit(1);
+    const challenge = rows[0];
+    if (!challenge) return reply.code(401).send({ error: "Invalid or expired MFA challenge" });
+    const userRows = await app.db.select().from(schema.users).where(eq(schema.users.id, challenge.userId)).limit(1);
+    const user = userRows[0];
+    if (!user || !user.mfaEnabled || !user.mfaSecret) return reply.code(401).send({ error: "MFA is not enabled for this account" });
+    const isBackup = !/^\d{6}$/.test(code.replace(/\s/g, ""));
+    let verified = false;
+    if (!isBackup) {
+      verified = verifyTotp(user.mfaSecret, code);
+    } else {
+      const hashes = user.mfaBackupCodeHashes ?? [];
+      const idx = hashes.indexOf(backupCodeHash(code));
+      if (idx >= 0) {
+        const next = hashes.filter((_, i) => i !== idx);
+        await app.db.update(schema.users).set({ mfaBackupCodeHashes: next }).where(eq(schema.users.id, user.id));
+        verified = true;
+      }
+    }
+    if (!verified) return reply.code(401).send({ error: "Invalid MFA code" });
+    await app.db.update(schema.passwordResets).set({ usedAt: new Date() }).where(eq(schema.passwordResets.id, challenge.id));
+    return issueSession(app, reply, user.id, cfg.sessionTtlHours);
+  });
+
+  app.post("/api/auth/mfa/setup", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const secret = newTotpSecret();
+    await app.db.update(schema.users).set({ mfaSecret: secret, mfaEnabled: false }).where(eq(schema.users.id, auth.user.id));
+    return { secret, otpauthUri: totpUri("PATCHLINE", auth.user.email, secret) };
+  });
+
+  app.post("/api/auth/mfa/enable", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const body = (request.body ?? {}) as { code?: string };
+    const rows = await app.db.select().from(schema.users).where(eq(schema.users.id, auth.user.id)).limit(1);
+    const user = rows[0];
+    if (!user?.mfaSecret) return reply.code(400).send({ error: "Run MFA setup first" });
+    if (!verifyTotp(user.mfaSecret, typeof body.code === "string" ? body.code : "")) {
+      return reply.code(401).send({ error: "Invalid code" });
+    }
+    const codes = newBackupCodes(8);
+    await app.db
+      .update(schema.users)
+      .set({ mfaEnabled: true, mfaBackupCodeHashes: codes.map(backupCodeHash) })
+      .where(eq(schema.users.id, user.id));
+    return { ok: true, backupCodes: codes };
+  });
+
+  app.post("/api/auth/mfa/disable", async (request, reply) => {
+    const auth = requireAuth(request, reply);
+    if (!auth) return;
+    const body = (request.body ?? {}) as { code?: string };
+    const rows = await app.db.select().from(schema.users).where(eq(schema.users.id, auth.user.id)).limit(1);
+    const user = rows[0];
+    if (!user?.mfaEnabled || !user.mfaSecret) return reply.code(400).send({ error: "MFA is not enabled" });
+    if (!verifyTotp(user.mfaSecret, typeof body.code === "string" ? body.code : "")) {
+      return reply.code(401).send({ error: "Invalid code" });
+    }
+    await app.db.update(schema.users).set({ mfaEnabled: false, mfaSecret: null, mfaBackupCodeHashes: [] }).where(eq(schema.users.id, user.id));
+    return { ok: true };
+  });
+
+  app.post("/api/auth/password-reset/request", async (request, reply) => {
+    const body = (request.body ?? {}) as { email?: string };
+    const email = typeof body.email === "string" ? body.email.toLowerCase().trim() : "";
+    if (!email) return reply.code(400).send({ error: "email is required" });
+    const rows = await app.db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
+    const user = rows[0];
+    // Always respond identically (no account enumeration). In production the
+    // token is delivered out-of-band (email/SMS); it is returned here only
+    // when demo mode is on so the flow can be exercised end-to-end locally.
+    if (!user) return { ok: true };
+    const token = newOpaqueToken("rst");
+    await app.db.insert(schema.passwordResets).values({
+      userId: user.id,
+      tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + RESET_TTL_MS),
+    });
+    return { ok: true, ...(cfg.demoMode ? { demoResetToken: token } : {}) };
+  });
+
+  app.post("/api/auth/password-reset/confirm", async (request, reply) => {
+    const body = (request.body ?? {}) as { token?: string; newPassword?: string };
+    const token = typeof body.token === "string" ? body.token : "";
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+    if (!token || newPassword.length < 8) {
+      return reply.code(400).send({ error: "token and a newPassword of at least 8 characters are required" });
+    }
+    const rows = await app.db
+      .select()
+      .from(schema.passwordResets)
+      .where(and(eq(schema.passwordResets.tokenHash, sha256(token)), isNull(schema.passwordResets.usedAt), gt(schema.passwordResets.expiresAt, new Date())))
+      .orderBy(desc(schema.passwordResets.createdAt))
+      .limit(1);
+    const reset = rows[0];
+    if (!reset) return reply.code(400).send({ error: "Invalid or expired reset token" });
+    const passwordHash = await hashPassword(newPassword);
+    await app.db
+      .update(schema.users)
+      .set({ passwordHash, failedLoginCount: 0, lockedUntil: null })
+      .where(eq(schema.users.id, reset.userId));
+    await app.db.update(schema.passwordResets).set({ usedAt: new Date() }).where(eq(schema.passwordResets.id, reset.id));
+    await app.db.delete(schema.authSessions).where(eq(schema.authSessions.userId, reset.userId));
+    return { ok: true };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
