@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck · Test · Build · Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install (ci) with layer cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-
+
+      - run: npm ci
+
+      - name: Typecheck (API + packages + web)
+        run: npm run typecheck
+
+      - name: Test (unit + integration, hermetic PGlite)
+        run: npm test
+
+      - name: Build API packages (typecheck gate)
+        run: npm run build:api
+
+      - name: Build web (static export)
+        run: npm run build:web
+
+      - name: Villa-check (E2E tracker conformance)
+        run: npm run villa:check
+
+      - name: Dependency audit (fail on critical/high)
+        run: npm audit --audit-level=high
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -f infrastructure/docker/Dockerfile.api -t patchline-api:ci .
+      - name: Build web image
+        run: docker build -f infrastructure/docker/Dockerfile.web -t patchline-web:ci --build-arg NEXT_PUBLIC_API_URL=http://localhost:3001 .

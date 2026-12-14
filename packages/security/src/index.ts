@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import twilio from "twilio";
 
@@ -56,6 +56,60 @@ export function validateTwilioWebSocketSignature(
   query: Record<string, string>,
 ): boolean {
   return validateTwilioSignature(authToken, signature, wsUrl, query);
+}
+
+const RELAY_CAPABILITY_DOMAIN = "patchline:relay-capability:v1";
+const RELAY_CAPABILITY_TTL_MS = 10 * 60_000;
+
+function relayCapabilityPayload(callSid: string, tenantId: string, expiresAt: number): string {
+  return `${RELAY_CAPABILITY_DOMAIN}|${callSid}|${tenantId}|${expiresAt}`;
+}
+
+/**
+ * Issues a short-lived, unguessable capability token for a relay WebSocket.
+ * The token is bound to the call and tenant and is only embedded in the WSS
+ * URL returned by a signature-validated TwiML response, so it authorises the
+ * upgrade even when Twilio does not send X-Twilio-Signature on the WS handshake.
+ */
+export function signRelayCapability(
+  authToken: string,
+  callSid: string,
+  tenantId: string,
+  options: { ttlMs?: number; now?: number } = {},
+): { token: string; expiresAt: number } {
+  const now = options.now ?? Date.now();
+  const expiresAt = now + (options.ttlMs ?? RELAY_CAPABILITY_TTL_MS);
+  const mac = createHmac("sha256", authToken)
+    .update(relayCapabilityPayload(callSid, tenantId, expiresAt), "utf8")
+    .digest();
+  return { token: `${expiresAt}.${mac.toString("base64url")}`, expiresAt };
+}
+
+/** Constant-time verification of a relay capability token for the given call/tenant. */
+export function verifyRelayCapability(
+  authToken: string | null | undefined,
+  callSid: string,
+  tenantId: string,
+  token: string | undefined,
+  options: { now?: number } = {},
+): boolean {
+  if (!authToken || !callSid || !tenantId || !token) return false;
+  const dot = token.indexOf(".");
+  if (dot <= 0 || dot === token.length - 1) return false;
+  const expiresAt = Number(token.slice(0, dot));
+  const providedSig = token.slice(dot + 1);
+  if (!Number.isFinite(expiresAt) || expiresAt <= 0) return false;
+  if (expiresAt <= (options.now ?? Date.now())) return false;
+  const expected = createHmac("sha256", authToken)
+    .update(relayCapabilityPayload(callSid, tenantId, expiresAt), "utf8")
+    .digest();
+  let provided: Buffer;
+  try {
+    provided = Buffer.from(providedSig, "base64url");
+  } catch {
+    return false;
+  }
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
 
 const PHONE_RE = /\+?\d[\d\s().-]{6,}\d/g;

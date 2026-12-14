@@ -1,0 +1,9 @@
+# Default owners (adjust usernames/teams to your org before enabling branch protection)
+* @maintainers
+
+# Sensitive surfaces — require explicit owner review
+/packages/security/ @maintainers
+/apps/api/src/routes/voice.ts @maintainers
+/apps/api/src/routes/callback.ts @maintainers
+/infrastructure/ @maintainers
+/.github/workflows/ @maintainers

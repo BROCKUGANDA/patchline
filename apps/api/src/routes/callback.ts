@@ -1,9 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import twilio from "twilio";
-import { eq, and } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { schema } from "@patchline/database";
 import { buildConversationRelayTwiml, OPENING_GREETING, RELAY_WS_PATH } from "@patchline/voice-engine";
-import { validateTwilioSignature, WindowRateLimiter } from "@patchline/security";
+import { signRelayCapability, validateTwilioSignature, WindowRateLimiter } from "@patchline/security";
 import { config } from "../config.ts";
 import { ensureCallSession } from "./voice.ts";
 import { recordAudit } from "../audit.ts";
@@ -79,17 +79,28 @@ export async function callbackRoutes(app: FastifyInstance): Promise<void> {
     const to = params.To ?? "";
     const from = params.From ?? null;
     const callSid = params.CallSid ?? "";
-    const tenant = await app.db
+    // Outbound REST calls present the Twilio number as From; inbound calls present
+    // it as To. Match either party so tenant routing is correct for both legs.
+    const partyNumbers = [to, from].filter((v): v is string => Boolean(v));
+    const tenantRows = await app.db
       .select({ tenantId: schema.phoneNumbers.tenantId })
       .from(schema.phoneNumbers)
-      .where(and(eq(schema.phoneNumbers.e164, to), eq(schema.phoneNumbers.active, true)))
+      .where(and(eq(schema.phoneNumbers.active, true), inArray(schema.phoneNumbers.e164, partyNumbers)))
       .limit(1);
-    if (!tenant[0] || !callSid) {
+    const tenant = tenantRows[0];
+    if (!tenant || !callSid) {
       reply.header("Content-Type", "text/xml");
       return reply.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, this line is not configured.</Say><Hangup/></Response>`);
     }
-    await ensureCallSession(app, { tenantId: tenant[0].tenantId, callSid, from, to });
-    const relay = `${cfg.apiBaseUrl.replace(/^http/, "ws").replace(/\/$/, "")}${RELAY_WS_PATH}?callSid=${encodeURIComponent(callSid)}&tenantId=${encodeURIComponent(tenant[0].tenantId)}`;
+    await ensureCallSession(app, { tenantId: tenant.tenantId, callSid, from, to });
+    const relayParams = new URLSearchParams();
+    relayParams.set("callSid", callSid);
+    relayParams.set("tenantId", tenant.tenantId);
+    if (cfg.twilio.authToken) {
+      const { token } = signRelayCapability(cfg.twilio.authToken, callSid, tenant.tenantId);
+      relayParams.set("rt", token);
+    }
+    const relay = `${cfg.apiBaseUrl.replace(/^http/, "ws").replace(/\/$/, "")}${RELAY_WS_PATH}?${relayParams.toString()}`;
     reply.header("Content-Type", "text/xml");
     return reply.send(buildConversationRelayTwiml({ wsUrl: relay, greeting: OPENING_GREETING, language: process.env.VOICE_LANGUAGE ?? "en-US", interruptSensitivity: "medium" }));
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { escapeXml, buildConversationRelayTwiml, buildSayTwiml, relayEventKey } from "@patchline/voice-engine";
-import { hashPassword, maskPhone, redactSensitive, validateTwilioSignature, verifyPassword, WindowRateLimiter } from "@patchline/security";
+import { hashPassword, maskPhone, redactSensitive, signRelayCapability, validateTwilioSignature, verifyPassword, verifyRelayCapability, WindowRateLimiter } from "@patchline/security";
 import { ToolRegistry } from "@patchline/agent";
 import twilio from "twilio";
 
@@ -60,6 +60,54 @@ describe("security", () => {
     expect(limiter.take("a", 20)).toBe(false);
     expect(limiter.take("b", 20)).toBe(true);
     expect(limiter.take("a", 1100)).toBe(true);
+  });
+});
+
+describe("relay capability token", () => {
+  const secret = "test-auth-token";
+  const callSid = "CA1234567890abcdef";
+  const tenantId = "11111111-2222-3333-4444-555555555555";
+
+  it("round-trips for the matching call and tenant", () => {
+    const { token, expiresAt } = signRelayCapability(secret, callSid, tenantId, { now: 1000, ttlMs: 60_000 });
+    expect(expiresAt).toBe(61_000);
+    expect(verifyRelayCapability(secret, callSid, tenantId, token, { now: 2000 })).toBe(true);
+  });
+
+  it("is bound to callSid and tenantId", () => {
+    const { token } = signRelayCapability(secret, callSid, tenantId);
+    expect(verifyRelayCapability(secret, "CA_OTHER", tenantId, token)).toBe(false);
+    expect(verifyRelayCapability(secret, callSid, "other-tenant", token)).toBe(false);
+  });
+
+  it("rejects a wrong signature and a different secret", () => {
+    const { token } = signRelayCapability(secret, callSid, tenantId);
+    const expiresAt = token.slice(0, token.indexOf("."));
+    const wrongSig = "A".repeat(43);
+    expect(verifyRelayCapability(secret, callSid, tenantId, `${expiresAt}.${wrongSig}`)).toBe(false);
+    expect(verifyRelayCapability("another-secret", callSid, tenantId, token)).toBe(false);
+  });
+
+  it("rejects expired tokens", () => {
+    const { token } = signRelayCapability(secret, callSid, tenantId, { now: 1000, ttlMs: 100 });
+    expect(verifyRelayCapability(secret, callSid, tenantId, token, { now: 1050 })).toBe(true);
+    expect(verifyRelayCapability(secret, callSid, tenantId, token, { now: 2000 })).toBe(false);
+  });
+
+  it("rejects missing or malformed tokens and absent secrets", () => {
+    const { token } = signRelayCapability(secret, callSid, tenantId);
+    expect(verifyRelayCapability(secret, callSid, tenantId, undefined)).toBe(false);
+    expect(verifyRelayCapability(null, callSid, tenantId, token)).toBe(false);
+    expect(verifyRelayCapability(secret, "", tenantId, token)).toBe(false);
+    expect(verifyRelayCapability(secret, callSid, tenantId, "not-a-token")).toBe(false);
+    expect(verifyRelayCapability(secret, callSid, tenantId, `${token.split(".")[0]}.`)).toBe(false);
+  });
+
+  it("does not embed the secret, callSid or tenantId in the token", () => {
+    const { token } = signRelayCapability(secret, callSid, tenantId, { now: 1000 });
+    expect(token).not.toContain(secret);
+    expect(token).not.toContain(callSid);
+    expect(token).not.toContain(tenantId);
   });
 });
 

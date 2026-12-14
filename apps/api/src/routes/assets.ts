@@ -50,6 +50,24 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
     return { assets: rows.map((r) => toDto(r, countMap.get(r.id) ?? 0)) };
   });
 
+  // NOTE: static segment routes (/export) must be registered before /:id so
+  // the parametric handler never shadows them. Fastify prefers static routes,
+  // but keeping this order makes the intent explicit and future-proof.
+  app.get("/api/assets/export", async (request, reply) => {
+    if (!requireAuth(request, reply)) return;
+    const tenantId = tenantScope(request);
+    const rows = await app.db.select().from(schema.infrastructureAssets).where(eq(schema.infrastructureAssets.tenantId, tenantId));
+    const header = "code,name,category,location_name,landmark,lat,lng,condition,is_demo,archived_at";
+    const lines = rows.map((r) =>
+      [r.code, r.name, r.category, r.locationName, r.landmark, r.lat ?? "", r.lng ?? "", r.condition, r.isDemo, r.archivedAt?.toISOString() ?? ""]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(","),
+    );
+    reply.header("Content-Type", "text/csv");
+    reply.header("Content-Disposition", 'attachment; filename="assets.csv"');
+    return [header, ...lines].join("\n");
+  });
+
   app.get("/api/assets/:id", async (request, reply) => {
     if (!requireAuth(request, reply)) return;
     const tenantId = tenantScope(request);
@@ -142,21 +160,6 @@ export async function assetRoutes(app: FastifyInstance): Promise<void> {
     if (!rows[0]) return reply.code(404).send({ error: "Asset not found" });
     await recordAudit(app.db, { tenantId, actorType: "OPERATOR", actorId: request.auth!.user.id, actorName: request.auth!.user.name, action: "ASSET_ARCHIVED", detail: `Asset ${rows[0].code} archived` });
     return { ok: true };
-  });
-
-  app.get("/api/assets/export", async (request, reply) => {
-    if (!requireAuth(request, reply)) return;
-    const tenantId = tenantScope(request);
-    const rows = await app.db.select().from(schema.infrastructureAssets).where(eq(schema.infrastructureAssets.tenantId, tenantId));
-    const header = "code,name,category,location_name,landmark,lat,lng,condition,is_demo,archived_at";
-    const lines = rows.map((r) =>
-      [r.code, r.name, r.category, r.locationName, r.landmark, r.lat ?? "", r.lng ?? "", r.condition, r.isDemo, r.archivedAt?.toISOString() ?? ""]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    reply.header("Content-Type", "text/csv");
-    reply.header("Content-Disposition", 'attachment; filename="assets.csv"');
-    return [header, ...lines].join("\n");
   });
 
   app.post("/api/assets/import", async (request, reply) => {

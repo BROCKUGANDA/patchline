@@ -1,0 +1,565 @@
+openapi: 3.0.3
+info:
+  title: PATCHLINE API
+  version: 1.0.0
+  description: >
+    Voice-to-action infrastructure intelligence. Cookie-session authenticated
+    REST API (tenant-scoped, RBAC) plus Twilio-signed voice/SMS webhooks and a
+    Conversation Relay WebSocket. See docs/architecture/architecture.md.
+servers:
+  - url: http://localhost:3001
+    description: Local development
+security:
+  - cookieAuth: []
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: patchline_session
+  parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Validation or malformed request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Insufficient role or invalid Twilio signature (webhooks)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found (includes cross-tenant ids)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: State conflict (e.g. double approval, verify without evidence)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    IncidentSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        title: { type: string }
+        category: { type: string }
+        status: { type: string }
+        severity: { type: string }
+        locationText: { type: string }
+        createdAt: { type: string, format: date-time }
+paths:
+  /healthz:
+    get:
+      summary: Liveness/readiness probe (DB mode + timestamp)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  mode: { type: string }
+                  at: { type: string, format: date-time }
+  /api/public/config:
+    get:
+      summary: Public deployment info (allowlist, no secrets)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  phoneNumber: { type: string, nullable: true }
+                  demoMode: { type: boolean }
+                  product: { type: string }
+  /api/auth/register:
+    post:
+      summary: Register user + tenant (creates first ADMIN session)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name, tenantName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+                tenantName: { type: string }
+      responses:
+        '200': { description: Session cookie set }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/auth/login:
+    post:
+      summary: Login (sets httpOnly session cookie)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/logout:
+    post:
+      summary: Logout (revokes session)
+      responses:
+        '200': { description: OK }
+  /api/auth/me:
+    get:
+      summary: Current session user + tenant + role
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/overview:
+    get:
+      summary: Command-centre overview (counts, activity, linked reports, Loom graph)
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/events:
+    get:
+      summary: Server-sent events stream (tenant activity)
+      responses:
+        '200':
+          description: SSE stream (text/event-stream, keepalive 20s)
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /api/analytics:
+    get:
+      summary: Tenant analytics (volume, categories, totals)
+      responses:
+        '200': { description: OK }
+  /api/loom:
+    get:
+      summary: Repair Loom graph (assets + incidents)
+      responses:
+        '200': { description: OK }
+  /api/incidents:
+    get:
+      summary: List incidents (tenant-scoped; filters via query)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  incidents:
+                    type: array
+                    items: { $ref: '#/components/schemas/IncidentSummary' }
+    post:
+      summary: Create incident/report (OPERATOR+)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description, category, locationText]
+              properties:
+                description: { type: string }
+                category: { type: string }
+                locationText: { type: string }
+                title: { type: string }
+                assetId: { type: string, format: uuid }
+                severity: { type: string }
+      responses:
+        '201': { description: Created (incidentId + reference) }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/incidents/{id}:
+    get:
+      summary: Incident detail incl. timeline/reports
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/incidents/by-reference/{reference}:
+    get:
+      summary: Incident by human reference
+      parameters:
+        - { name: reference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/incidents/{id}/status:
+    post:
+      summary: Lifecycle transition (role/policy gated; audited)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string }
+                reason: { type: string }
+      responses:
+        '200': { description: OK }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/incidents/{id}/evidence:
+    post:
+      summary: Attach field evidence (required before verification)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Created }
+  /api/incidents/{id}/verification:
+    post:
+      summary: Verify resolution (REVIEWER/ADMIN + evidence required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, evidenceNotes]
+              properties:
+                outcome: { type: string }
+                evidenceNotes: { type: string }
+      responses:
+        '200': { description: OK }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/incidents/{id}/correlation:
+    get:
+      summary: Correlation relationships for an incident
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK }
+  /api/assets:
+    get:
+      summary: List assets (q, includeArchived)
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: includeArchived, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Create asset (OPERATOR+)
+      responses:
+        '201': { description: Created }
+  /api/assets/{id}:
+    get:
+      summary: Get asset
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Update asset
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+    delete:
+      summary: Archive asset (ADMIN)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/assets/export:
+    get:
+      summary: Export assets as CSV (registered before /:id)
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+  /api/assets/import:
+    post:
+      summary: Import assets from CSV (OPERATOR+)
+      responses:
+        '200': { description: Created/skipped counts }
+  /api/teams:
+    get:
+      summary: List teams with load
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Create team
+      responses:
+        '201': { description: Created }
+  /api/audit:
+    get:
+      summary: Audit trail (REVIEWER+)
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/phone-numbers:
+    get:
+      summary: Tenant Twilio numbers
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Register a number (tenant routing by dialled number)
+      responses:
+        '201': { description: Created }
+  /api/members:
+    get:
+      summary: Tenant members
+      responses:
+        '200': { description: OK }
+  /api/members/{id}/role:
+    patch:
+      summary: Change member role (ADMIN)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/tenant:
+    get:
+      summary: Tenant info
+      responses:
+        '200': { description: OK }
+  /api/tenant/settings:
+    put:
+      summary: Update tenant settings (ADMIN)
+      responses:
+        '200': { description: OK }
+  /api/dispatch/proposals:
+    get:
+      summary: List dispatch proposals
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Create proposal (explainable team match)
+      responses:
+        '201': { description: Created }
+  /api/dispatch/proposals/{id}:
+    get:
+      summary: Proposal detail
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/dispatch/proposals/{id}/approve:
+    post:
+      summary: Approve proposal (concurrency-safe; second approver 409)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/dispatch/proposals/{id}/reject:
+    post:
+      summary: Reject proposal
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/dispatch/proposals/{id}/decision:
+    post:
+      summary: Generic approve/reject decision
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/dispatch/assignments:
+    get:
+      summary: List assignments/work orders
+      responses:
+        '200': { description: OK }
+  /api/dispatch/recommend/{incidentId}:
+    get:
+      summary: Recommended teams for an incident (explainable score)
+      parameters:
+        - { name: incidentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/calls:
+    get:
+      summary: List calls (tenant-scoped)
+      responses:
+        '200': { description: OK }
+  /api/calls/{id}:
+    get:
+      summary: Call detail incl. transcript + tool activity
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/calls/{id}/handoff:
+    post:
+      summary: Request human handoff
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/integrations:
+    get:
+      summary: Integration connection states (model/SMS/work-order, truthful)
+      responses:
+        '200': { description: OK }
+  /api/integrations/{key}/check:
+    post:
+      summary: Run live health probe for an integration
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK }
+  /api/integration-logs:
+    get:
+      summary: Integration delivery logs
+      responses:
+        '200': { description: OK }
+  /api/demo/scenarios:
+    get:
+      summary: Demo scenarios (DEMO_MODE gated)
+      responses:
+        '200': { description: OK }
+  /api/demo/reset:
+    post:
+      summary: Reset demo data only (ADMIN, DEMO_MODE)
+      responses:
+        '200': { description: OK }
+  /api/demo/seed:
+    post:
+      summary: Seed demo data (ADMIN, DEMO_MODE)
+      responses:
+        '200': { description: OK }
+  /api/dev/calls:
+    post:
+      summary: Simulated voice call through the real pipeline (DEMO_MODE, clearly labelled)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [utterance]
+              properties:
+                utterance: { type: string }
+                callerPhone: { type: string }
+      responses:
+        '200': { description: OK }
+  /api/public/callback-request:
+    post:
+      summary: Request an outbound callback (Twilio-configured only)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: '+15551234567' }
+      responses:
+        '200': { description: Call placed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { description: Twilio refused (e.g. geo-permissions) }
+        '503': { description: Outbound calling not configured }
+  /voice/inbound:
+    post:
+      summary: Twilio voice webhook → Conversation Relay TwiML (x-twilio-signature required)
+      security: []
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                CallSid: { type: string }
+                From: { type: string }
+                To: { type: string }
+      responses:
+        '200':
+          description: TwiML
+          content:
+            application/xml:
+              schema: { type: string }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /voice/outbound-twiml:
+    post:
+      summary: TwiML for hosted outbound leg (signed)
+      security: []
+      responses:
+        '200': { description: TwiML }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /voice/status:
+    post:
+      summary: Twilio call-status callback (signed)
+      security: []
+      responses:
+        '204': { description: No content }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /voice/relay:
+    get:
+      summary: Conversation Relay WebSocket (rt capability token or Twilio signature)
+      security: []
+      parameters:
+        - { name: callSid, in: query, required: true, schema: { type: string } }
+        - { name: tenantId, in: query, required: true, schema: { type: string } }
+        - { name: rt, in: query, schema: { type: string }, description: HMAC capability token }
+      responses:
+        '101':
+          description: WebSocket upgrade; JSON frames setup/prompt/interrupt/dtmf/error → text/end
+  /webhooks/twilio/sms-inbound:
+    post:
+      summary: Inbound SMS (STOP/START opt-out; signed when token configured)
+      security: []
+      responses:
+        '200': { description: OK }
+  /webhooks/twilio/message-status:
+    post:
+      summary: SMS delivery-status callback (signed, idempotent)
+      security: []
+      responses:
+        '204': { description: No content }
+        '403': { $ref: '#/components/responses/Forbidden' }

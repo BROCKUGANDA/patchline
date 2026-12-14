@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import "@fastify/websocket";
 import { schema, type Db } from "@patchline/database";
 import { buildConversationRelayTwiml, OPENING_GREETING, RELAY_WS_PATH } from "@patchline/voice-engine";
-import { validateTwilioSignature, validateTwilioWebSocketSignature } from "@patchline/security";
+import { signRelayCapability, validateTwilioSignature, validateTwilioWebSocketSignature, verifyRelayCapability } from "@patchline/security";
 import { config } from "../config.ts";
 import { recordAudit } from "../audit.ts";
 import { getModelProvider, getSmsProvider } from "../providers.ts";
@@ -149,7 +149,15 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
     }
     const { callId } = await ensureCallSession(app, { tenantId: tenant.tenantId, callSid, from, to });
     app.eventBus.publish(tenant.tenantId, "call.incoming", { callId, fromMasked: from ? `•••${from.slice(-4)}` : null });
-    const relayUrl = `${wsUrl(RELAY_WS_PATH)}?callSid=${encodeURIComponent(callSid)}&tenantId=${encodeURIComponent(tenant.tenantId)}`;
+    const relayAuthToken = cfg.twilio.authToken;
+    const relayQuery = new URLSearchParams();
+    relayQuery.set("callSid", callSid);
+    relayQuery.set("tenantId", tenant.tenantId);
+    if (relayAuthToken) {
+      const { token } = signRelayCapability(relayAuthToken, callSid, tenant.tenantId);
+      relayQuery.set("rt", token);
+    }
+    const relayUrl = `${wsUrl(RELAY_WS_PATH)}?${relayQuery.toString()}`;
     return xml(
       reply,
       buildConversationRelayTwiml({
@@ -191,15 +199,25 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
     }
     let session: VoiceSession | null = null;
     let setupDone = false;
-    // Twilio validates signatures on the HTTP upgrade using the wss URL plus the
-    // query parameters. Fail closed if the token is configured and invalid.
-    if (cfg.twilio.authToken) {
-      const signature = request.headers["x-twilio-signature"];
+    // Authorise the upgrade with the unguessable capability token embedded in
+    // the signed TwiML URL, or a valid Twilio signature when present. Fail
+    // closed if neither validates. Skipped in local dev with no auth token.
+    const authToken = cfg.twilio.authToken;
+    if (authToken) {
       const queryParams = Object.fromEntries(Object.entries(query).map(([k, v]) => [k, String(v)]));
-      const signedUrl = `${wsUrl(RELAY_WS_PATH)}?${new URLSearchParams(queryParams).toString()}`;
-      if (!validateTwilioWebSocketSignature(cfg.twilio.authToken, typeof signature === "string" ? signature : undefined, signedUrl, queryParams)) {
-        request.log.warn("Rejected relay WebSocket: invalid Twilio signature");
-        socket.close(1008, "Invalid Twilio signature");
+      const signature = request.headers["x-twilio-signature"];
+      const headerOk =
+        typeof signature === "string" &&
+        validateTwilioWebSocketSignature(
+          authToken,
+          signature,
+          `${wsUrl(RELAY_WS_PATH)}?${new URLSearchParams(queryParams).toString()}`,
+          queryParams,
+        );
+      const tokenOk = verifyRelayCapability(authToken, callSid, tenantId, query.rt);
+      if (!tokenOk && !headerOk) {
+        request.log.warn({ tokenOk, headerOk }, "Rejected relay WebSocket: missing valid capability token or Twilio signature");
+        socket.close(1008, "Unauthorized relay connection");
         return;
       }
     }
@@ -226,7 +244,13 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
             socket.close(1011, "Unknown call");
             return;
           }
-          session = createSession(app, call.id, callSid, tenantId, tenantRows[0]?.name ?? "PATCHLINE", call.fromNumber, (frame) => {
+          // The human is the party that is not one of this tenant's Twilio
+          // numbers: inbound it is From, on an outbound callback it is To.
+          const numberRows = await app.db.select({ e164: schema.phoneNumbers.e164 }).from(schema.phoneNumbers).where(eq(schema.phoneNumbers.tenantId, tenantId));
+          const twilioNumbers = new Set(numberRows.map((row) => row.e164));
+          let callerPhone = call.fromNumber;
+          if (call.fromNumber && twilioNumbers.has(call.fromNumber)) callerPhone = call.toNumber;
+          session = createSession(app, call.id, callSid, tenantId, tenantRows[0]?.name ?? "PATCHLINE", callerPhone, (frame) => {
             if (socket.readyState === 1) socket.send(JSON.stringify(frame));
           });
           await session.restore();

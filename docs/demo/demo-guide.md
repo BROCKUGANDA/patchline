@@ -37,6 +37,26 @@ Go to **Call centre → Simulate a call**, enter an utterance and run it. It goe
 through the same voice session, agent tools and incident engine; the UI and the
 result say *simulated*.
 
+### Hosted callback — PATCHLINE calls the judge (optional)
+
+With Twilio fully configured and `API_BASE_URL` reachable over public HTTPS/WSS
+(see the [Twilio setup steps](../../README.md#twilio-setup)), the system can place
+the outbound call instead of asking the judge to dial in. There is no on-screen
+button yet; trigger it from a terminal:
+
+```bash
+curl -X POST "$API_BASE_URL/api/public/callback-request" \
+  -H "Content-Type: application/json" \
+  -d '{"phone":"+15551234567"}'
+```
+
+The number must be E.164; on a trial Twilio account it has to be a verified
+destination. The endpoint is rate limited (3 / 10 min / IP), returns 503 when
+Twilio is not configured, and 502 with a dial-in fallback message when Twilio
+geo-permissions block the country — it never reports a fake call. When the judge
+answers, the same Conversation Relay session, agent and incident engine run, and
+the call streams into the Call centre live.
+
 ## Operator path
 
 1. **Dispatch centre**: the proposal shows the proposed team with an explainable

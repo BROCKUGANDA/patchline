@@ -20,7 +20,8 @@
     "db:seed": "npm run db:seed --workspace @patchline/database",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "villa:check": "node scripts/villa-check.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

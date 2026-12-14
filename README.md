@@ -27,7 +27,7 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 | Voice simulation through the real pipeline | Implemented (clearly labelled) | `POST /api/dev/calls` |
 | Hosted callback trigger (outbound call on request) | Implemented, needs Twilio + verified number | `POST /api/public/callback-request` |
 | SMS inbound opt-out (STOP/START) and status callbacks | Implemented | `/webhooks/twilio/*` |
-| Relay WebSocket signature validation when an auth token is configured | Implemented | `apps/api/src/routes/voice.ts` |
+| Relay WebSocket auth: short-lived HMAC capability token or Twilio signature when an auth token is configured | Implemented | `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `packages/security` |
 
 Honest limits are listed in [Known limitations](#known-limitations).
 
@@ -132,7 +132,7 @@ npm run typecheck   # backend + shared packages
 npm test            # vitest: unit + integration against in-memory PGlite
 ```
 
-Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping, Twilio signature accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated voice pipeline, invalid login, verification requires evidence + role, and double-approval prevention. 40 tests.
+Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated voice pipeline, invalid login, verification requires evidence + role, and double-approval prevention. 49 tests.
 
 ## Incident lifecycle
 
@@ -176,6 +176,7 @@ For production use real PostgreSQL (`infrastructure/docker/docker-compose.yml`),
 - **MapLibre** is included as a dependency for optional geo views; the console ships the Loom and asset registry as the primary spatial views.
 - **3D Loom** needs WebGL; without it the identical graph renders as accessible 2D SVG.
 - Demo assets are fictional and marked `DEMO` throughout.
+- **API pagination**: list endpoints are tenant-scoped and bounded for v1 dataset sizes; cursor pagination is a scheduled hardening item (see `docs/architecture/architecture.md`).
 
 ## License
 

@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.next
+**/.next
+apps/web/out
+apps/web/.next
+.git
+.env
+.env.local
+data
+coverage
+test-results
+playwright-report
+.tmp
