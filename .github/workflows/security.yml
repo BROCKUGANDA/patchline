@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Scan filesystem (deps/config)
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -38,7 +38,7 @@ jobs:
       - name: Build API image for scanning
         run: docker build -f infrastructure/docker/Dockerfile.api -t patchline-api:scan .
       - name: Scan API image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: patchline-api:scan
           format: table
@@ -48,7 +48,7 @@ jobs:
       - name: Build web image for scanning
         run: docker build -f infrastructure/docker/Dockerfile.web -t patchline-web:scan --build-arg NEXT_PUBLIC_API_URL=http://localhost:3001 .
       - name: Scan web image
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: patchline-web:scan
           format: table
