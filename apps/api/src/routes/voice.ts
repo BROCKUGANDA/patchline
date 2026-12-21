@@ -10,6 +10,7 @@ import { getModelProvider, getSmsProvider } from "../providers.ts";
 import type { NotificationContext } from "../services/notifications.ts";
 import type { WorkOrderAdapter } from "@patchline/integrations";
 import { VoiceSession, type OutboundFrame } from "../voice/session.ts";
+import { twilioSignatureUrls, twilioWsSignatureUrls } from "../twilio-urls.ts";
 
 function xml(reply: { header: (k: string, v: string) => unknown; send: (b: string) => unknown }, body: string) {
   reply.header("Content-Type", "text/xml");
@@ -139,9 +140,10 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
   app.post("/voice/inbound", async (request, reply) => {
     const params = formBody(request.body);
     const signature = request.headers["x-twilio-signature"];
-    const url = publicUrl("/voice/inbound");
-    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
-      request.log.warn({ url }, "Rejected inbound voice webhook: invalid Twilio signature");
+    const sig = typeof signature === "string" ? signature : undefined;
+    const urls = twilioSignatureUrls(request, "/voice/inbound", cfg.apiBaseUrl);
+    if (!urls.some((url) => validateTwilioSignature(cfg.twilio.authToken ?? undefined, sig, url, params))) {
+      request.log.warn({ urls }, "Rejected inbound voice webhook: invalid Twilio signature");
       return reply.code(403).send({ error: "Invalid Twilio signature" });
     }
     const to = params.To ?? "";
@@ -179,8 +181,9 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
   app.post("/voice/status", async (request, reply) => {
     const params = formBody(request.body);
     const signature = request.headers["x-twilio-signature"];
-    const url = publicUrl("/voice/status");
-    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+    const sig = typeof signature === "string" ? signature : undefined;
+    const urls = twilioSignatureUrls(request, "/voice/status", cfg.apiBaseUrl);
+    if (!urls.some((url) => validateTwilioSignature(cfg.twilio.authToken ?? undefined, sig, url, params))) {
       return reply.code(403).send({ error: "Invalid Twilio signature" });
     }
     const callSid = params.CallSid ?? "";
@@ -223,11 +226,8 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
       const signature = request.headers["x-twilio-signature"];
       const headerOk =
         typeof signature === "string" &&
-        validateTwilioWebSocketSignature(
-          authToken,
-          signature,
-          `${wsUrl(RELAY_WS_PATH)}?${new URLSearchParams(queryParams).toString()}`,
-          queryParams,
+        twilioWsSignatureUrls(request, `${RELAY_WS_PATH}?${new URLSearchParams(queryParams).toString()}`, cfg.apiBaseUrl).some((url) =>
+          validateTwilioWebSocketSignature(authToken, signature, url, queryParams),
         );
       const tokenOk = verifyRelayCapability(authToken, callSid, tenantId, query.rt);
       if (!tokenOk && !headerOk) {

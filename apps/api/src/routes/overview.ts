@@ -9,6 +9,7 @@ import { writeSse } from "../events.ts";
 import { handleStatusCallback } from "../services/notifications.ts";
 import { validateTwilioSignature } from "@patchline/security";
 import { recordAudit } from "../audit.ts";
+import { twilioSignatureUrls } from "../twilio-urls.ts";
 
 async function buildLoom(app: FastifyInstance, tenantId: string): Promise<LoomGraphDTO> {
   const incidents = await app.db
@@ -340,8 +341,9 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
     const cfg = config();
     const params = (request.body ?? {}) as Record<string, string>;
     const signature = request.headers["x-twilio-signature"];
-    const url = `${cfg.apiBaseUrl.replace(/\/$/, "")}/webhooks/twilio/sms-inbound`;
-    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+    const sig = typeof signature === "string" ? signature : undefined;
+    const urls = twilioSignatureUrls(request, "/webhooks/twilio/sms-inbound", cfg.apiBaseUrl);
+    if (!urls.some((url) => validateTwilioSignature(cfg.twilio.authToken ?? undefined, sig, url, params))) {
       return reply.code(403).send({ error: "Invalid Twilio signature" });
     }
     const from = params.From ?? "";
@@ -366,8 +368,9 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
     const cfg = config();
     const params = (request.body ?? {}) as Record<string, string>;
     const signature = request.headers["x-twilio-signature"];
-    const url = `${cfg.apiBaseUrl.replace(/\/$/, "")}/webhooks/twilio/message-status`;
-    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+    const sig = typeof signature === "string" ? signature : undefined;
+    const urls = twilioSignatureUrls(request, "/webhooks/twilio/message-status", cfg.apiBaseUrl);
+    if (!urls.some((url) => validateTwilioSignature(cfg.twilio.authToken ?? undefined, sig, url, params))) {
       return reply.code(403).send({ error: "Invalid Twilio signature" });
     }
     const tenantRows = await app.db

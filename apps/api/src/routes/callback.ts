@@ -7,6 +7,7 @@ import { signRelayCapability, validateTwilioSignature, WindowRateLimiter } from 
 import { config } from "../config.ts";
 import { ensureCallSession } from "./voice.ts";
 import { recordAudit } from "../audit.ts";
+import { twilioSignatureUrls } from "../twilio-urls.ts";
 
 const E164 = /^\+[1-9]\d{6,15}$/;
 
@@ -80,8 +81,9 @@ export async function callbackRoutes(app: FastifyInstance): Promise<void> {
   app.post("/voice/outbound-twiml", async (request, reply) => {
     const params = (request.body ?? {}) as Record<string, string>;
     const signature = request.headers["x-twilio-signature"];
-    const url = `${cfg.apiBaseUrl.replace(/\/$/, "")}/voice/outbound-twiml`;
-    if (!validateTwilioSignature(cfg.twilio.authToken ?? undefined, typeof signature === "string" ? signature : undefined, url, params)) {
+    const sig = typeof signature === "string" ? signature : undefined;
+    const urls = twilioSignatureUrls(request, "/voice/outbound-twiml", cfg.apiBaseUrl);
+    if (!urls.some((url) => validateTwilioSignature(cfg.twilio.authToken ?? undefined, sig, url, params))) {
       return reply.code(403).send({ error: "Invalid Twilio signature" });
     }
     const to = params.To ?? "";
