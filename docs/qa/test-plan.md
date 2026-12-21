@@ -8,13 +8,13 @@
 - **CI:** `.github/workflows/ci.yml` runs typecheck, tests, builds, `npm audit --audit-level=high`, villa-check and Docker builds on every PR/push to master; Render auto-deploys `master`.
 - **Manual / live checks:** Playwright desktop (1920×1080) and mobile (390×844) walkthroughs against production, plus the scripted demo capture (`scripts/demo-video/record_flows.mjs`).
 
-Entry criteria: clean typecheck. Exit criteria: 78/78 backend tests + 9/9 web tests green, builds green, audit clean at high+, villa-check green (129 tasks), Blueprint valid.
+Entry criteria: clean typecheck. Exit criteria: 82/82 backend tests + 9/9 web tests green, builds green, audit clean at high+, villa-check green (129 tasks), Blueprint valid.
 
 ## Coverage (T-054/T-066/T-084)
-Backend: 78 hermetic tests (unit + integration). Web: 9 component/unit tests (no % gate yet — honest gap). The remaining UI is verified through live browser walks (desktop + mobile) and the recorded production flows; no coverage percentage is claimed.
+Backend: 82 hermetic tests (unit + integration incl. host-aware Twilio signature URLs). Web: 9 component/unit tests (no % gate yet — honest gap). The remaining UI is verified through live browser walks (desktop + mobile) and the recorded production flows; no coverage percentage is claimed.
 
-## Live verification (21–22 Dec 2026, https://patchline-3i4e.onrender.com)
-- Signed Twilio inbound webhook → 200 Conversation Relay TwiML (`interruptible="speech"`, `dtmfDetection`, `echoPromptFiltering`, `applicationReconnect`, signed WSS URL); forged relay token rejected `1008`.
+## Live verification (21–22 Dec 2026, https://patchline.aiazimara.com — later probe)
+- Custom domain `patchline.aiazimara.com` verified by Render (DNS-only CNAME via Cloudflare); signed Twilio inbound webhook on the custom host → 200 Conversation Relay TwiML with `wss://patchline.aiazimara.com/voice/relay?...`; forged relay token rejected `1008`; live model filed `PL-DEMO-2600001`. Onrender alias still healthy. Earlier probe on the default host gave the same result.
 - Production relay session with live subq model: two caller turns file `PL-DEMO-2600001` with tools `find_assets`, `find_similar_incidents`, `create_incident_draft`, `submit_report`; transcript visible in Call centre.
 - Outbound hosted callback to verified `+256…` number: call created, rang, ended `NO_ANSWER` (~56 s). +1 destinations return Twilio `21216` (Primary Customer Profile requirement for accounts created outside US/Canada after 8 Oct 2025) — documented, not worked around.
 - Browser flow against production: admin login → dispatch approve → mark started → mark completed → attach field evidence → reviewer notes → Verify resolved (`VERIFIED_RESOLVED`); verify without evidence returns 409; demo data reset afterwards.
