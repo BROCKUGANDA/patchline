@@ -1,0 +1,56 @@
+[
+  {
+    "id": "intro",
+    "kind": "hf",
+    "title": "Intro",
+    "text": "Every broken connection leaves a signal. The person who finds the broken pump, or the dark street, has no app — they have a phone. PATCHLINE turns that call into action."
+  },
+  {
+    "id": "concept",
+    "kind": "screen",
+    "title": "The reporting line",
+    "text": "PATCHLINE is a voice-first infrastructure reporting line built on Twilio Conversation Relay. A resident dials one number and describes the problem in their own words. No menus. No app. The live reporting line is plus one, two six seven, four nine zero, four seven nine five."
+  },
+  {
+    "id": "call",
+    "kind": "call",
+    "title": "A real Conversation Relay session",
+    "text": "This is a real Conversation Relay session from production. The caller says: there is no water coming from the pump at the North Gate community hall. The agent looks up the asset, finds a related report, drafts the incident and asks before filing. The caller confirms. The report is filed with reference P L, demo, two six zero zero zero zero one, and added to the existing incident instead of creating a duplicate."
+  },
+  {
+    "id": "console",
+    "kind": "screen",
+    "title": "Command centre",
+    "text": "Sign in to the operations console. The command centre is the live operational picture: active incidents, reports awaiting review, verified resolutions, and the Repair Loom — a three-dimensional graph where every node and edge is a database record. Changes stream in real time."
+  },
+  {
+    "id": "calls",
+    "kind": "screen",
+    "title": "Call centre",
+    "text": "The call centre keeps the full transcript and every agent tool call. Here, a clearly-labelled simulated call runs through the same voice pipeline. It finds the water point, links related reports, drafts the incident, and asks the caller to confirm before anything is filed."
+  },
+  {
+    "id": "incident",
+    "kind": "screen",
+    "title": "Incident record",
+    "text": "Every incident preserves each individual report, the deterministic correlation reasoning, and an immutable audit trail. The agent can draft, propose and record. It can never approve a dispatch, and it can never verify a repair. Those decisions stay with people."
+  },
+  {
+    "id": "dispatch",
+    "kind": "screen",
+    "title": "Human approval and verification",
+    "text": "In dispatch, a human operator approves the proposal, and a work order is created. The field crew submits evidence. Only then can a reviewer verify the repair. Every transition is role-gated and written to the audit trail."
+  },
+  {
+    "id": "analytics",
+    "kind": "screen",
+    "title": "Analytics and integrations",
+    "text": "Analytics measures what actually happened: verification rate, reopened rate, duplicate reports linked, and response timing. Sparse data is labelled insufficient instead of invented. Integrations expose the real state of Twilio, the language model and the database."
+  },
+  {
+    "id": "outro",
+    "kind": "hf",
+    "title": "Outro",
+    "text": "PATCHLINE. Call plus one, two six seven, four nine zero, four seven nine five, or use the callback form. One call, one connected, human-approved, evidence-verified repair. Built for the Twilio Voice AI Hackathon."
+  }
+]

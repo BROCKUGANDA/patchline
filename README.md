@@ -6,14 +6,27 @@ PATCHLINE lets anyone report a broken water point, dark street or blocked drain 
 
 Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 
+## Live submission
+
+| | |
+|---|---|
+| **Hosted product (web + API + relay)** | https://patchline-3i4e.onrender.com/ |
+| **Dial-in line (judges can call this)** | **+1 267 490 4795** |
+| **Operations console logins** | `admin@patchline.demo` · `reviewer@patchline.demo` · `field@patchline.demo` — password `patchline-demo` |
+| **Demo video (2:46, under 3 min)** | [`docs/demo/patchline-demo.mp4`](docs/demo/patchline-demo.mp4) — narrated walkthrough with a real Conversation Relay session replay and recorded production flows (`scripts/demo-video/`) |
+| **Repository** | https://github.com/BROCKUGANDA/patchline (MIT) |
+| **Render service** | `srv-dckp4pt6e07s73cvpong` — see [`render.yaml`](render.yaml) and [`docs/operations/render-deploy.md`](docs/operations/render-deploy.md) |
+
+Outbound "Call me" form works for destinations Twilio permits. This Twilio account (`Aotema`, Full) was created outside the US/Canada; calling **+1 destinations** returns Twilio error `21216` until a Primary Customer Profile is approved in Trust Hub, so the hosted page explains that honestly and judges should **dial +1 267 490 4795** instead.
+
 ---
 
 ## What is actually implemented
 
 | Capability | Status | Where |
 |---|---|---|
-| Twilio inbound voice webhook with signature validation | Implemented, needs Twilio credentials to go live | `apps/api/src/routes/voice.ts` |
-| Twilio Conversation Relay WebSocket (setup, prompt, interrupt, dtmf, error) | Implemented | `apps/api/src/routes/voice.ts`, `apps/api/src/voice/session.ts` |
+| Twilio inbound voice webhook with signature validation | Implemented and **live** on Render (`+1 267 490 4795`) | `apps/api/src/routes/voice.ts` |
+| Twilio Conversation Relay WebSocket (setup, prompt, interrupt, dtmf, error) | Implemented and verified against production with the live model | `apps/api/src/routes/voice.ts`, `apps/api/src/voice/session.ts` |
 | Streaming relay tokens (token-by-token TTS start), interruption cancels generation, DTMF `0` for a human, silence watchdog | Implemented | `apps/api/src/voice/session.ts`, `packages/voice-engine/src/relay.ts` |
 | Relay resilience: speech barge-in, echo-prompt filtering, `applicationReconnect` + session restore by callSid, durable tool history across turns | Implemented | `packages/voice-engine/src/relay.ts`, `apps/api/src/routes/voice.ts`, `packages/agent/src/orchestrator.ts` |
 | Controlled agent tool registry (10 tools, no approval tool) | Implemented | `apps/api/src/services/agent-tools.ts` |
@@ -27,9 +40,12 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 | Live Repair Loom (R3F 3D + accessible 2D fallback) | Implemented | `apps/web/components/loom.tsx` |
 | SSE live command centre, analytics, integrations, settings | Implemented | `apps/web/app/console/*` |
 | Voice simulation through the real pipeline, single or multi-turn (`utterances[]`) | Implemented (clearly labelled) | `POST /api/dev/calls`, Call centre UI |
-| Hosted callback trigger (landing-page "Call me" form + `POST /api/public/callback-request`) | Implemented, needs Twilio + verified number | `apps/web/components/landing.tsx`, `apps/api/src/routes/callback.ts` |
+| Hosted callback trigger (landing-page "Call me" form + `POST /api/public/callback-request`) | Implemented and exercised live; non-+1 destinations ring, +1 blocked by Twilio PCP rule | `apps/web/components/landing.tsx`, `apps/api/src/routes/callback.ts` |
 | SMS inbound opt-out (STOP/START) and status callbacks | Implemented | `/webhooks/twilio/*` |
-| Relay WebSocket auth: short-lived HMAC capability token or Twilio signature when an auth token is configured | Implemented | `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `packages/security` |
+| Relay WebSocket auth: HMAC capability token (4 h, covers reconnect) or Twilio signature when an auth token is configured; frames processed strictly in order | Implemented and verified (forged token rejected 1008) | `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `packages/security` |
+| Production deployment on Render: one service serves API + SSE + WSS + exported web; persistent disk at `/var/data`; migrations + demo self-seed on first boot; `/healthz` | Live | `render.yaml`, `apps/api/src/server.ts`, `apps/api/src/config.ts`, `docs/operations/render-deploy.md` |
+| Deep UI/UX polish: self-hosted Space Grotesk / Inter / IBM Plex Mono (`next/font`), favicon + metadata, rebuilt landing/login/console, lifecycle stepper, responsive mobile bottom nav with sign-out, notices, focus rings, reduced-motion support, Loom error boundary + post-paint WebGL mount | Implemented | `apps/web/app/globals.css`, `apps/web/app/layout.tsx`, `apps/web/components/*` |
+| Demo video pipeline: Gemini TTS narration, Playwright production flow capture, HyperFrames title/call-replay/outro cards, ffmpeg assembly; rendered MP4 | Implemented | `scripts/demo-video/`, `docs/demo/patchline-demo.mp4` |
 
 Honest limits are listed in [Known limitations](#known-limitations).
 
@@ -112,9 +128,13 @@ Copy `.env.example` to `.env`. Everything is optional; each integration degrades
 | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | LLM-driven agent | Rule-based fallback (labelled in Integrations) |
 | `WORK_ORDER_BASE_URL`, `WORK_ORDER_TOKEN` | External REST work orders | Clearly-labelled demo adapter (`DEMO-WO-…`) |
 | `API_BASE_URL`, `WEB_BASE_URL`, `CORS_ORIGINS` | Public URLs used in signatures/links | localhost defaults |
+| `DATA_DIR` | Root for PGlite + uploaded evidence (set `/var/data` on Render) | repo `data/` |
+| `PGLITE_DIR` | Explicit PGlite directory | `{DATA_DIR}/pglite` |
 | `DEMO_MODE` | `false` disables demo/dev endpoints | demo endpoints enabled |
+| `AUTO_SEED_DEMO` | `false` skips first-boot demo seeding | seeds the demo org + demo world when the database has no tenant |
+| `NEXT_PUBLIC_API_URL` (web build) | Only for split-host development; leave unset in the single-service deployment | same-origin (`""`) |
 
-Secrets are only read server-side. The browser bundle receives only `NEXT_PUBLIC_API_URL`.
+Secrets are only read server-side. The browser bundle receives no secrets; in the single-service deployment it calls the API on the same origin.
 
 ## Twilio setup
 
@@ -128,16 +148,27 @@ Secrets are only read server-side. The browser bundle receives only `NEXT_PUBLIC
 
 The generated TwiML turns on `dtmfDetection`, speech barge-in (`interruptible="speech"`), `echoPromptFiltering` (so speaker bleed does not make the agent interrupt itself) and `applicationReconnect` (Twilio re-opens the same signed WSS URL after a drop; the session restores history, incident state and transcript sequence by `CallSid`). The landing page shows the dial-in number and, when outbound calling is configured, a "Call me" form that triggers an outbound call without logging in.
 
+**Outbound +1 restriction (verified live):** Twilio accepts the call to a non-+1 verified number and rings it, but blocks **+1 destinations** on accounts created outside the US/Canada on or after 8 Oct 2025 until a **Business Primary Customer Profile** is approved in Trust Hub (error `21216`). The account here is Full, not trial. Inbound calls to `+1 267 490 4795` are unaffected. The callback route records the dial row immediately so `ringing`, `answered`, `no-answer`, `busy` and `completed` status callbacks update the Call centre truthfully.
+
 Both webhooks validate `X-Twilio-Signature` against the exact public URL before doing anything.
 
 ## Verification and tests
 
 ```bash
-npm run typecheck   # backend + shared packages
-npm test            # vitest: unit + integration against in-memory PGlite
+npm run typecheck   # backend + shared packages + web
+npm test            # vitest: 78 unit + integration tests (in-memory PGlite)
+npm run test:web    # vitest + Testing Library: 9 web tests
+npm run villa:check # tracker conformance (129 tasks accounted for)
 ```
 
-Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping and relay hardening attributes, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated single- and multi-turn voice calls (including the rule-based fallback filing a complete report), invalid login, verification requires evidence + role, and double-approval prevention. 78 tests.
+Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping and relay hardening attributes, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated single- and multi-turn voice calls (including the rule-based fallback filing a complete report), invalid login, verification requires evidence + role, and double-approval prevention. 78 backend tests + 9 web tests.
+
+**Live verification against Render production (21–22 Dec 2026):**
+
+- Signed Twilio inbound webhook → 200 Conversation Relay TwiML with `interruptible="speech"`, `dtmfDetection`, `echoPromptFiltering`, `applicationReconnect`, and a signed WSS URL; forged capability token rejected with `1008`.
+- Real relay session with the **live subq model** (`CA_live_mxxry1v99255572f`): caller reports no water at the North Gate community hall → agent finds the asset, links an existing report, drafts, gets "Yes, please file it" and files `PL-DEMO-2600001` with tool calls `find_assets`, `find_similar_incidents`, `create_incident_draft`, `submit_report`; transcript persisted and visible in the Call centre.
+- Outbound callback to the verified Ugandan (`+256…`) number: Twilio created call `CAe043a0…`, it rang and ended `NO_ANSWER` after ~56 s. Status callbacks are configured on the call; the production build shipped afterwards records the outbound call row at dial time so ringing/answered/`NO_ANSWER`/`COMPLETED` update the Call centre (not re-dialled after that change). Attacking +1 destinations returns Twilio `21216` (PCP requirement above).
+- Production demo flow through the browser: admin login → dispatch approval → work started/completed → field evidence attached → reviewer notes → **Verified Resolved**; plus simulated call, incident links, analytics and integrations (Twilio voice LIVE, subq model live, PGlite SANDBOX, work orders DEMO).
 
 ## Incident lifecycle
 
@@ -152,7 +183,7 @@ Rules enforced server-side:
 
 ## Design system: THE SIGNAL FABRIC
 
-Dark industrial surfaces, Signal Lime (`#C7F36B`) for live actions, Electric Teal (`#58D8CA`) for progressing states, Amber for attention, Incident Coral for danger. Space Grotesk display, Inter UI, IBM Plex Mono for identifiers. Bespoke SVG icon family (water, power, light, road, building, report, team, route, verify, loom, brand mark). Colour is never the only signal; every badge carries text. Motion respects `prefers-reduced-motion`; haptics are opt-in and only where `navigator.vibrate` exists.
+Dark industrial surfaces, Signal Lime (`#C7F36B`) for live actions, Electric Teal (`#58D8CA`) for progressing states, Amber for attention, Incident Coral for danger. Space Grotesk display, Inter UI, IBM Plex Mono for identifiers — self-hosted through `next/font` (no runtime font requests). Bespoke SVG icon family, favicon, and open-graph metadata. Landing, login, command centre, call centre, incident lifecycle stepper, dispatch, analytics and integrations share one responsive system (single column below 980 px, bottom nav with sign-out below 860 px). Notices carry real server messages; colour is never the only signal; focus rings, skip link and `prefers-reduced-motion` are honoured; haptics are opt-in and only where `navigator.vibrate` exists. The 3D Repair Loom mounts after first paint, falls back to the 2D SVG on WebGL failure via an error boundary, and is tested on desktop and mobile.
 
 ## Deployment
 
@@ -170,16 +201,27 @@ npm run start:api
 
 For production use real PostgreSQL (`infrastructure/docker/docker-compose.yml`), set `NODE_ENV=production` (secure cookies), and put the API behind HTTPS so the Twilio webhook and WSS relay are reachable.
 
+### Render (live)
+
+`render.yaml` describes the production service: Node runtime, `npm ci && npm run build`, `npm run start:api`, health check `/healthz`, a 5 GB disk at `/var/data` (`DATA_DIR=/var/data`), and `https://patchline-3i4e.onrender.com` for `API_BASE_URL`, `WEB_BASE_URL` and `CORS_ORIGINS`. One process serves REST, SSE, the Conversation Relay WebSocket and the exported web build. Migrations run before the listener starts and the demo organisation (including `TWILIO_PHONE_NUMBER`) self-seeds on first boot when `DEMO_MODE=true`.
+
+```bash
+render blueprints validate render.yaml
+render deploys create srv-dckp4pt6e07s73cvpong --wait --confirm -o json
+```
+
+Full service configuration, Twilio webhook URLs, rotation and rollback are in [`docs/operations/render-deploy.md`](docs/operations/render-deploy.md).
+
 ## Known limitations
 
-- **Conversation Relay protocol**: built against Twilio's documented message shapes (`setup`, `prompt`, `interrupt`, `dtmf`, `error`; outbound `text`/`end`) and TwiML attributes (`dtmfDetection`, `interruptible`, `echoPromptFiltering`, `applicationReconnect`, `speechTimeout`). Streaming, interruption cancellation, reconnect restore and the rule-based fallback are covered by tests, but it has not been exercised against a live Twilio call in this environment (the stored Twilio credentials were rejected by Twilio's API with 401), so field-test with valid credentials before judging.
+- **Conversation Relay protocol**: the signed Twilio webhook, relay capability-token auth, WebSocket session and live subq model have been exercised end-to-end against the production Render URL with the real Twilio message shapes. A human-answered PSTN call (Twilio-side speech recognition and TTS audio) has not been observed by a human in this environment; field-test by dialling **+1 267 490 4795**.
+- **Outbound +1 calls** are blocked by Twilio error `21216` for this account until a Business Primary Customer Profile is approved in Trust Hub (account created outside the US/Canada on/after 8 Oct 2025). Outbound to other permitted destinations works; inbound dial-in is unaffected.
 - **Redis / BullMQ** are not required: rate limiting is in-process and notifications retry in-process. Multi-instance deployments should move both to Redis (interfaces are already isolated).
 - **Speech recognition / TTS** are Twilio's (Conversation Relay). No audio is recorded or stored.
 - **Provider order** is subq → OpenAI → rule-based fallback; each failure is logged and labelled in Integrations. With no model key configured the fallback is deterministic (not an LLM) and still completes the full report flow end to end; set `SUBQ_API_KEY` or `OPENAI_API_KEY` for open-ended natural language.
 - **Human handoff** records a handoff request and audit event; it does not perform a live warm transfer to a human number.
-- **Hosted callback form** requires a public HTTPS deployment and valid Twilio credentials; it reports Twilio's real error (rate limit, geo-permission, unverified destination on trial accounts) instead of faking a call.
-- **Twilio trial accounts** play a trial message before TwiML and only allow verified numbers; calls must also come from a verified number.
-- **Hosted callback** places an outbound call only when Twilio is configured and the destination is verified (trial).
+- **Hosted callback form** requires the public HTTPS deployment and Twilio credentials; it reports Twilio's real error (blocked country/number, +1 PCP block) instead of faking a call. Unanswered outbound calls are kept as `NO_ANSWER` rows via status callbacks.
+- **Demo video** — `docs/demo/patchline-demo.mp4` is 2:46 (1920×1080, H.264/AAC, narrated with Gemini TTS, cards rendered with HyperFrames, product flows recorded with Playwright, assembled with ffmpeg). It still needs to be uploaded to a public YouTube link by the team; YouTube credentials are not available in this environment. The recorded production data was reset after capture; the demo walkthrough itself exercised the real admin, dispatch, evidence and verification flow.
 - **MapLibre** is included as a dependency for optional geo views; the console ships the Loom and asset registry as the primary spatial views.
 - **3D Loom** needs WebGL; without it the identical graph renders as accessible 2D SVG.
 - Demo assets are fictional and marked `DEMO` throughout.

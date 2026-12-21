@@ -1,0 +1,275 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(900px 560px at 84% 8%, rgba(88, 216, 202, 0.13), transparent 62%),
+        radial-gradient(760px 520px at 8% 96%, rgba(199, 243, 107, 0.08), transparent 60%),
+        #071011;
+      color: #f0f5f2;
+      font-family: "Inter", sans-serif;
+    }
+    #root .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(41, 64, 68, 0.22) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(41, 64, 68, 0.22) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .bar {
+      position: absolute;
+      left: 140px;
+      right: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #intro-top { top: 84px; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      font-size: 28px;
+    }
+    .brand small {
+      display: block;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 400;
+      letter-spacing: 0.2em;
+      font-size: 13px;
+      color: #9db0ac;
+      margin-top: 2px;
+    }
+    .hack {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 16px;
+      letter-spacing: 0.16em;
+      color: #58d8ca;
+      border: 1px solid rgba(88, 216, 202, 0.35);
+      background: rgba(88, 216, 202, 0.06);
+      border-radius: 999px;
+      padding: 10px 20px;
+    }
+    #intro-copy {
+      position: absolute;
+      left: 140px;
+      top: 252px;
+      width: 1080px;
+    }
+    .eyebrow {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 19px;
+      letter-spacing: 0.24em;
+      color: #58d8ca;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 34px;
+      height: 1px;
+      background: #58d8ca;
+    }
+    .display {
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 86px;
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      margin-top: 24px;
+      color: #f0f5f2;
+    }
+    .caption {
+      font-size: 28px;
+      line-height: 1.45;
+      color: #a9bbb7;
+      margin-top: 0;
+      max-width: 1000px;
+    }
+    #intro-lime {
+      position: absolute;
+      left: 140px;
+      top: 700px;
+      width: 1100px;
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 68px;
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      color: #c7f36b;
+    }
+    #intro-foot {
+      position: absolute;
+      left: 140px;
+      bottom: 78px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 20px;
+      color: #b7c8c4;
+    }
+    #intro-foot .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #c7f36b;
+      box-shadow: 0 0 18px rgba(199, 243, 107, 0.8);
+    }
+    #intro-visual {
+      position: absolute;
+      right: 120px;
+      top: 312px;
+      width: 560px;
+      height: 500px;
+      border: 1px solid rgba(88, 216, 202, 0.28);
+      border-radius: 22px;
+      background: linear-gradient(160deg, rgba(17, 34, 36, 0.92), rgba(7, 16, 17, 0.94));
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+    #intro-visual .label {
+      position: absolute;
+      left: 28px;
+      top: 24px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 15px;
+      letter-spacing: 0.2em;
+      color: #58d8ca;
+    }
+    #intro-visual .status {
+      position: absolute;
+      right: 24px;
+      top: 20px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: #c7f36b;
+      border: 1px solid rgba(199, 243, 107, 0.4);
+      border-radius: 999px;
+      padding: 6px 12px;
+      background: rgba(199, 243, 107, 0.07);
+    }
+    #intro-visual .status span {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #c7f36b;
+      margin-right: 8px;
+    }
+    #intro-visual .meta {
+      position: absolute;
+      left: 28px;
+      bottom: 24px;
+      right: 28px;
+      display: flex;
+      justify-content: space-between;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: #8fa4a0;
+    }
+    #intro-visual svg {
+      position: absolute;
+      left: 0;
+      top: 54px;
+    }
+  </style>
+  <div id="root" data-composition-id="intro" data-width="1920" data-height="1080">
+    <div class="grid"></div>
+
+    <div id="intro-brand" class="bar clip" style="top: 84px" data-start="0.1" data-duration="11.8" data-track-index="1">
+      <div class="in">
+        <div class="brand">
+          <svg width="46" height="46" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <circle cx="6" cy="16" r="3.2" stroke="#f0f5f2" stroke-width="1.8" />
+            <circle cx="26" cy="16" r="3.2" stroke="#f0f5f2" stroke-width="1.8" />
+            <path d="M9.5 16h4.2M18.3 16h4.2" stroke="#f0f5f2" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M14.6 12.2l2.8 7.6" stroke="#c7f36b" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
+          <div>PATCHLINE<small>SIGNAL FABRIC</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="intro-hack" class="bar clip" style="top: 88px; justify-content: flex-end" data-start="0.35" data-duration="11.55" data-track-index="2">
+      <div class="in hack">TWILIO VOICE AI HACKATHON · TRACK 1</div>
+    </div>
+
+    <div id="intro-eyebrow" class="clip" style="position:absolute; left:140px; top:252px; width:1080px" data-start="0.3" data-duration="11.6" data-track-index="3">
+      <div class="in eyebrow">TWILIO CONVERSATION RELAY · VOICE AI</div>
+    </div>
+
+    <div id="intro-headline" class="clip" style="position:absolute; left:140px; top:330px; width:1080px" data-start="0.5" data-duration="11.4" data-track-index="4">
+      <div class="in display">Every broken connection<br />leaves a signal.</div>
+    </div>
+
+    <div id="intro-caption" class="clip" style="position:absolute; left:140px; top:556px; width:1010px" data-start="3.9" data-duration="8.0" data-track-index="5">
+      <div class="in caption">The person who finds the broken pump, or the dark street, has no app — they have a phone.</div>
+    </div>
+
+    <div id="intro-lime" class="clip" style="position:absolute; left:140px; top:686px; width:1100px" data-start="8.2" data-duration="3.7" data-track-index="6">
+      <div class="in">PATCHLINE turns that call into action.</div>
+    </div>
+
+    <div id="intro-foot" class="clip" data-start="9.6" data-duration="2.3" data-track-index="7">
+      <div class="in" style="display:flex; align-items:center; gap:14px">
+        <span class="dot"></span>
+        <span>Voice-to-action infrastructure intelligence · report in your own words</span>
+      </div>
+    </div>
+
+    <div id="intro-visual">
+      <div style="position:absolute; inset:0">
+        <span class="label">SIGNAL PATH</span>
+        <span class="status"><span></span>LIVE LINE</span>
+        <svg width="560" height="400" viewBox="0 0 560 400" fill="none" aria-hidden="true">
+          <circle cx="96" cy="200" r="46" stroke="rgba(88,216,202,0.14)" stroke-width="1.5" />
+          <circle cx="96" cy="200" r="82" stroke="rgba(88,216,202,0.08)" stroke-width="1.5" />
+          <circle cx="468" cy="200" r="46" stroke="rgba(199,243,107,0.14)" stroke-width="1.5" />
+          <circle cx="468" cy="200" r="82" stroke="rgba(199,243,107,0.08)" stroke-width="1.5" />
+          <line x1="142" y1="200" x2="238" y2="200" stroke="#294044" stroke-width="3" stroke-linecap="round" />
+          <line x1="322" y1="200" x2="422" y2="200" stroke="#294044" stroke-width="3" stroke-linecap="round" />
+          <line id="intro-patch" x1="238" y1="200" x2="322" y2="200" stroke="#c7f36b" stroke-width="4" stroke-linecap="round" stroke-dasharray="84" stroke-dashoffset="84" />
+          <circle id="intro-node-l" cx="96" cy="200" r="11" fill="#58d8ca" />
+          <circle id="intro-node-r" cx="468" cy="200" r="11" fill="#294044" />
+          <circle id="intro-pulse-1" cx="96" cy="200" r="8" fill="#c7f36b" />
+          <circle id="intro-pulse-2" cx="238" cy="200" r="8" fill="#c7f36b" />
+          <text x="96" y="316" text-anchor="middle" fill="#9db0ac" font-family="IBM Plex Mono" font-size="15" letter-spacing="0.16em">CALLER</text>
+          <text x="468" y="316" text-anchor="middle" fill="#9db0ac" font-family="IBM Plex Mono" font-size="15" letter-spacing="0.16em">REPAIR</text>
+          <text x="280" y="172" text-anchor="middle" fill="#c7f36b" font-family="IBM Plex Mono" font-size="14" letter-spacing="0.16em" id="intro-gap-label">GAP</text>
+        </svg>
+        <div class="meta"><span>VOICE → SIGNAL → ACTION</span><span>3 STEPS</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true, defaults: { ease: "power3.out" } });
+    tl.fromTo("#intro-brand .in", { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.5 }, 0.1);
+    tl.fromTo("#intro-hack .in", { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.45 }, 0.35);
+    // Visual card is static from frame 0 so the first frame is never empty.
+    tl.fromTo("#intro-eyebrow .in", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.5 }, 0.3);
+    tl.fromTo("#intro-headline .in", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.75 }, 0.5);
+    tl.fromTo("#intro-caption .in", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6 }, 3.9);
+    tl.fromTo("#intro-pulse-1", { attr: { cx: 96 }, opacity: 0 }, { attr: { cx: 226 }, opacity: 1, duration: 2.4, ease: "power1.inOut" }, 1.1);
+    tl.to("#intro-pulse-1", { opacity: 0.55, duration: 0.3 }, 3.6);
+    tl.fromTo("#intro-lime .in", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.6 }, 8.2);
+    tl.to("#intro-patch", { strokeDashoffset: 0, duration: 0.7, ease: "power2.inOut" }, 8.4);
+    tl.to("#intro-gap-label", { opacity: 0, duration: 0.3 }, 8.5);
+    tl.fromTo("#intro-node-r", { attr: { fill: "#294044" } }, { attr: { fill: "#c7f36b" }, duration: 0.5 }, 8.9);
+    tl.to("#intro-pulse-1", { opacity: 0, duration: 0.25 }, 8.9);
+    tl.fromTo("#intro-pulse-2", { attr: { cx: 238 }, opacity: 0 }, { attr: { cx: 238 }, opacity: 1, duration: 0.2 }, 8.95);
+    tl.to("#intro-pulse-2", { attr: { cx: 458 }, duration: 1.7, ease: "power1.inOut" }, 9.15);
+    tl.fromTo("#intro-foot .in", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5 }, 9.6);
+    window.__timelines["intro"] = tl;
+  </script>
+</template>
