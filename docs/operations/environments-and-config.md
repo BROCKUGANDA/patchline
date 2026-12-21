@@ -7,7 +7,7 @@ PATCHLINE v1 runs one codebase in three shapes; there is deliberately **no Kuber
 | **Local dev** | `npm run dev:api` (:3001) + `npm run dev:web` (:3100), or API serving `apps/web/out` | Embedded PGlite `data/pglite` (zero-install) or Compose Postgres |
 | **Staging** (judge/demo) | `docker-compose.prod.yml` on a host with public HTTPS/WSS (`API_BASE_URL`), or the Render service | Postgres volume `pgdata`; Render uses PGlite on the `/var/data` disk |
 | **Production** | Same compose behind TLS termination (reverse proxy / cloud LB); `NODE_ENV=production`, `DEMO_MODE=false` | Managed Postgres recommended; scheduled encrypted backups |
-| **Hackathon live deployment** | Render web service `patchline` (`srv-dckp4pt6e07s73cvpong`) — https://patchline-3i4e.onrender.com, `render.yaml`, Node runtime, `npm ci && npm run build` → `npm run start:api`, `/healthz`, persistent disk `/var/data` (`DATA_DIR`) | Embedded PGlite `{DATA_DIR}/pglite`, migrations + demo self-seed on first boot; evidence uploads under `{DATA_DIR}/uploads` — details in `docs/operations/render-deploy.md` |
+| **Hackathon live deployment** | Render web service `patchline` (`srv-dckp4pt6e07s73cvpong`) — https://patchline.aiazimara.com (alias https://patchline-3i4e.onrender.com), `render.yaml`, Node runtime, `npm ci && npm run build` → `npm run start:api`, `/healthz`, persistent disk `/var/data` (`DATA_DIR`) | Embedded PGlite `{DATA_DIR}/pglite`, migrations + demo self-seed on first boot; evidence uploads under `{DATA_DIR}/uploads` — details in `docs/operations/render-deploy.md` |
 
 ## Infrastructure as code / containers (T-027/T-028)
 - `infrastructure/docker/docker-compose.yml` — local Postgres (+ optional Redis).

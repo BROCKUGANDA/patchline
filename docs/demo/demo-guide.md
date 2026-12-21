@@ -2,10 +2,10 @@
 
 ## Live submission (Render)
 
-- **Open the product:** https://patchline-3i4e.onrender.com/ (landing, login, console all on one HTTPS origin).
+- **Open the product:** **https://patchline.aiazimara.com/** (landing, login, console on one HTTPS origin; https://patchline-3i4e.onrender.com/ is the Render alias).
 - **Call the agent:** **+1 267 490 4795** (Twilio Conversation Relay with the live subq model).
 - **Demo logins:** `admin@patchline.demo`, `reviewer@patchline.demo`, `field@patchline.demo` — password `patchline-demo`.
-- **Video:** [`patchline-demo.mp4`](patchline-demo.mp4) (2:46) — narrated walkthrough with a real production relay session and the flows below.
+- **Video:** [`patchline-demo.mp4`](patchline-demo.mp4) (2:46) with thumbnail [`patchline-thumbnail.jpg`](patchline-thumbnail.jpg) (1280×720) — narrated walkthrough with a real production relay session and the flows below.
 
 ## Setup
 
@@ -108,6 +108,8 @@ records (including actual call rows served by Twilio) are untouched.
 
 See [`scripts/demo-video/README.md`](../../scripts/demo-video/README.md). The
 recorded walkthrough (`docs/demo/patchline-demo.mp4`) was produced against this
-production deployment; the production demo state was reset after capture. The
-only step left for submission is uploading the MP4 to YouTube as a **Public**
-video and pasting that link into the submission form and README.
+production deployment (canonical domain `patchline.aiazimara.com`; the
+`patchline-3i4e.onrender.com` alias still works). The production demo state was
+reset after capture. The only step left for submission is uploading the MP4 to
+YouTube as a **Public** video with `patchline-thumbnail.jpg` and pasting that
+link into the submission form and README.

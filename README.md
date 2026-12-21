@@ -10,10 +10,10 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 
 | | |
 |---|---|
-| **Hosted product (web + API + relay)** | https://patchline-3i4e.onrender.com/ |
+| **Hosted product (web + API + relay)** | **https://patchline.aiazimara.com/** (Render default alias: https://patchline-3i4e.onrender.com/) |
 | **Dial-in line (judges can call this)** | **+1 267 490 4795** |
 | **Operations console logins** | `admin@patchline.demo` · `reviewer@patchline.demo` · `field@patchline.demo` — password `patchline-demo` |
-| **Demo video (2:46, under 3 min)** | [`docs/demo/patchline-demo.mp4`](docs/demo/patchline-demo.mp4) — narrated walkthrough with a real Conversation Relay session replay and recorded production flows (`scripts/demo-video/`) |
+| **Demo video (2:46, under 3 min)** | [`docs/demo/patchline-demo.mp4`](docs/demo/patchline-demo.mp4) — narrated walkthrough with a real Conversation Relay session replay and recorded production flows (`scripts/demo-video/`). YouTube thumbnail (1280×720): [`docs/demo/patchline-thumbnail.jpg`](docs/demo/patchline-thumbnail.jpg) / `.png` |
 | **Repository** | https://github.com/BROCKUGANDA/patchline (MIT) |
 | **Render service** | `srv-dckp4pt6e07s73cvpong` — see [`render.yaml`](render.yaml) and [`docs/operations/render-deploy.md`](docs/operations/render-deploy.md) |
 
@@ -42,8 +42,8 @@ Outbound "Call me" form works for destinations Twilio permits. This Twilio accou
 | Voice simulation through the real pipeline, single or multi-turn (`utterances[]`) | Implemented (clearly labelled) | `POST /api/dev/calls`, Call centre UI |
 | Hosted callback trigger (landing-page "Call me" form + `POST /api/public/callback-request`) | Implemented and exercised live; non-+1 destinations ring, +1 blocked by Twilio PCP rule | `apps/web/components/landing.tsx`, `apps/api/src/routes/callback.ts` |
 | SMS inbound opt-out (STOP/START) and status callbacks | Implemented | `/webhooks/twilio/*` |
-| Relay WebSocket auth: HMAC capability token (4 h, covers reconnect) or Twilio signature when an auth token is configured; frames processed strictly in order | Implemented and verified (forged token rejected 1008) | `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `packages/security` |
-| Production deployment on Render: one service serves API + SSE + WSS + exported web; persistent disk at `/var/data`; migrations + demo self-seed on first boot; `/healthz` | Live | `render.yaml`, `apps/api/src/server.ts`, `apps/api/src/config.ts`, `docs/operations/render-deploy.md` |
+| Twilio webhook auth: HMAC capability token (4 h, covers reconnect) or Twilio signature; signature validation accepts the configured public URL **and** the host actually presented, so `patchline.aiazimara.com` and `patchline-3i4e.onrender.com` both verify; relay frames processed strictly in order | Implemented, unit-tested; signed webhook + relay verified live on both hosts (custom after cutover; forged token rejected 1008) | `apps/api/src/twilio-urls.ts`, `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `apps/api/src/routes/overview.ts` |
+| Production deployment on Render: one service serves API + SSE + WSS + exported web at **patchline.aiazimara.com** (verified custom domain, Cloudflare DNS-only CNAME) plus the onrender alias; persistent disk at `/var/data`; migrations + demo self-seed on first boot; `/healthz` | Live | `render.yaml`, `apps/api/src/server.ts`, `apps/api/src/config.ts`, `docs/operations/render-deploy.md` |
 | Deep UI/UX polish: self-hosted Space Grotesk / Inter / IBM Plex Mono (`next/font`), favicon + metadata, rebuilt landing/login/console, lifecycle stepper, responsive mobile bottom nav with sign-out, notices, focus rings, reduced-motion support, Loom error boundary + post-paint WebGL mount | Implemented | `apps/web/app/globals.css`, `apps/web/app/layout.tsx`, `apps/web/components/*` |
 | Demo video pipeline: Gemini TTS narration, Playwright production flow capture, HyperFrames title/call-replay/outro cards, ffmpeg assembly; rendered MP4 | Implemented | `scripts/demo-video/`, `docs/demo/patchline-demo.mp4` |
 
@@ -156,12 +156,12 @@ Both webhooks validate `X-Twilio-Signature` against the exact public URL before 
 
 ```bash
 npm run typecheck   # backend + shared packages + web
-npm test            # vitest: 78 unit + integration tests (in-memory PGlite)
+npm test            # vitest: 82 unit + integration tests (in-memory PGlite)
 npm run test:web    # vitest + Testing Library: 9 web tests
 npm run villa:check # tracker conformance (129 tasks accounted for)
 ```
 
-Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping and relay hardening attributes, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated single- and multi-turn voice calls (including the rule-based fallback filing a complete report), invalid login, verification requires evidence + role, and double-approval prevention. 78 backend tests + 9 web tests.
+Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping and relay hardening attributes, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated single- and multi-turn voice calls (including the rule-based fallback filing a complete report), invalid login, verification requires evidence + role, event title word-boundary trimming, host-aware Twilio signature URLs, and double-approval prevention. 82 backend tests + 9 web tests.
 
 **Live verification against Render production (21–22 Dec 2026):**
 
@@ -203,7 +203,7 @@ For production use real PostgreSQL (`infrastructure/docker/docker-compose.yml`),
 
 ### Render (live)
 
-`render.yaml` describes the production service: Node runtime, `npm ci && npm run build`, `npm run start:api`, health check `/healthz`, a 5 GB disk at `/var/data` (`DATA_DIR=/var/data`), and `https://patchline-3i4e.onrender.com` for `API_BASE_URL`, `WEB_BASE_URL` and `CORS_ORIGINS`. One process serves REST, SSE, the Conversation Relay WebSocket and the exported web build. Migrations run before the listener starts and the demo organisation (including `TWILIO_PHONE_NUMBER`) self-seeds on first boot when `DEMO_MODE=true`.
+`render.yaml` describes the production service: Node runtime, `npm ci && npm run build`, `npm run start:api`, health check `/healthz`, a 5 GB disk at `/var/data` (`DATA_DIR=/var/data`), and `https://patchline.aiazimara.com` for `API_BASE_URL`, `WEB_BASE_URL` and `CORS_ORIGINS` (the onrender alias stays reachable). Custom domain `patchline.aiazimara.com` is a DNS-only CNAME in Cloudflare to `patchline-3i4e.onrender.com`; Render issued TLS and marks it verified. One process serves REST, SSE, the Conversation Relay WebSocket and the exported web build. Migrations run before the listener starts and the demo organisation (including `TWILIO_PHONE_NUMBER`) self-seeds on first boot when `DEMO_MODE=true`.
 
 ```bash
 render blueprints validate render.yaml
@@ -221,7 +221,7 @@ Full service configuration, Twilio webhook URLs, rotation and rollback are in [`
 - **Provider order** is subq → OpenAI → rule-based fallback; each failure is logged and labelled in Integrations. With no model key configured the fallback is deterministic (not an LLM) and still completes the full report flow end to end; set `SUBQ_API_KEY` or `OPENAI_API_KEY` for open-ended natural language.
 - **Human handoff** records a handoff request and audit event; it does not perform a live warm transfer to a human number.
 - **Hosted callback form** requires the public HTTPS deployment and Twilio credentials; it reports Twilio's real error (blocked country/number, +1 PCP block) instead of faking a call. Unanswered outbound calls are kept as `NO_ANSWER` rows via status callbacks.
-- **Demo video** — `docs/demo/patchline-demo.mp4` is 2:46 (1920×1080, H.264/AAC, narrated with Gemini TTS, cards rendered with HyperFrames, product flows recorded with Playwright, assembled with ffmpeg). It still needs to be uploaded to a public YouTube link by the team; YouTube credentials are not available in this environment. The recorded production data was reset after capture; the demo walkthrough itself exercised the real admin, dispatch, evidence and verification flow.
+- **Demo video** — `docs/demo/patchline-demo.mp4` is 2:46 (1920×1080, H.264/AAC, narrated with Gemini TTS, cards rendered with HyperFrames, product flows recorded with Playwright, assembled with ffmpeg); its 1280×720 thumbnail is `docs/demo/patchline-thumbnail.jpg`. It still needs to be uploaded to a public YouTube link with that thumbnail by the team; YouTube credentials are not available in this environment. The recorded production data was reset after capture; the demo walkthrough itself exercised the real admin, dispatch, evidence and verification flow.
 - **MapLibre** is included as a dependency for optional geo views; the console ships the Loom and asset registry as the primary spatial views.
 - **3D Loom** needs WebGL; without it the identical graph renders as accessible 2D SVG.
 - Demo assets are fictional and marked `DEMO` throughout.

@@ -1,6 +1,6 @@
 # Render deployment — PATCHLINE
 
-Live service: **https://patchline-3i4e.onrender.com/** (`srv-dckp4pt6e07s73cvpong`, workspace "My Workspace", region Frankfurt, plan `2c-4g`).
+Live service: **https://patchline.aiazimara.com/** (custom domain, verified; Render default alias https://patchline-3i4e.onrender.com/) — `srv-dckp4pt6e07s73cvpong`, workspace "My Workspace", region Frankfurt, plan `2c-4g`.
 
 `render.yaml` at the repo root is the Blueprint source of truth for this service. The existing service was originally created from the dashboard with `startCommand: bun start` (which fails — the repo is npm workspaces and has no root `start` script at the time) and no disk; it is now fixed in both the live service and `render.yaml`.
 
@@ -27,9 +27,9 @@ Live service: **https://patchline-3i4e.onrender.com/** (`srv-dckp4pt6e07s73cvpon
 | `DEMO_MODE` | `true` |
 | `DATA_DIR` | `/var/data` |
 | `PGLITE_DIR` | `/var/data/pglite` |
-| `API_BASE_URL` | `https://patchline-3i4e.onrender.com` (Twilio signature validation + relay WSS URL) |
-| `WEB_BASE_URL` | `https://patchline-3i4e.onrender.com` |
-| `CORS_ORIGINS` | `https://patchline-3i4e.onrender.com` |
+| `API_BASE_URL` | `https://patchline.aiazimara.com` (links + relay WSS URL; signature validation accepts this URL **and** the host actually presented) |
+| `WEB_BASE_URL` | `https://patchline.aiazimara.com` |
+| `CORS_ORIGINS` | `https://patchline.aiazimara.com,https://patchline-3i4e.onrender.com` |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Twilio credentials (mark as secret; rotate in Render and Twilio together) |
 | `TWILIO_PHONE_NUMBER`, `TWILIO_MESSAGING_NUMBER` | `+12674904795` |
 | `SUBQ_API_KEY`, `SUBQ_MODEL` | `subq-savant-latest` — primary LLM provider (verified live) |
@@ -47,8 +47,8 @@ render blueprints validate render.yaml
 render deploys create srv-dckp4pt6e07s73cvpong --wait --confirm -o json
 
 # 3. Check the live service
-curl -fsS https://patchline-3i4e.onrender.com/healthz
-curl -fsS https://patchline-3i4e.onrender.com/api/public/config
+curl -fsS https://patchline.aiazimara.com/healthz
+curl -fsS https://patchline.aiazimara.com/api/public/config
 ```
 
 Apply service updates with the Render API or CLI rather than the dashboard when possible:
@@ -62,13 +62,20 @@ render services update srv-dckp4pt6e07s73cvpong \
 
 Do not put `maxShutdownDelaySeconds` on a service with a disk: the Blueprint validator rejects it ("max shutdown delay is not supported for services with a disk").
 
+## Custom domain (patchline.aiazimara.com)
+
+- Render custom domain: `patchline.aiazimara.com` — status **verified**, TLS issued by Render.
+- Cloudflare DNS in zone `aiazimara.com`: `CNAME patchline → patchline-3i4e.onrender.com`, **proxied: false (DNS-only)** so Twilio webhooks, SSE and WSS reach Render directly and client IPs stay intact. Record id `de01281832c96351b30423ea234a6a79`.
+- The onrender alias stays live; `twilioSignatureUrls()` accepts signatures computed against the configured URL or the request host, so both hostnames validate during/after cutover.
+- Verified 21 Dec 2026: signed inbound webhook on `https://patchline.aiazimara.com/voice/inbound` → 200 TwiML with `wss://patchline.aiazimara.com/voice/relay?...`, forged relay token rejected `1008`, live model filed `PL-DEMO-2600001`.
+
 ## Twilio wiring (live)
 
 | Twilio setting | Value |
 |---|---|
-| Voice webhook (POST) | `https://patchline-3i4e.onrender.com/voice/inbound` |
-| Status callback (POST) | `https://patchline-3i4e.onrender.com/voice/status` |
-| Messaging webhook (POST) | `https://patchline-3i4e.onrender.com/webhooks/twilio/sms-inbound` |
+| Voice webhook (POST) | `https://patchline.aiazimara.com/voice/inbound` |
+| Status callback (POST) | `https://patchline.aiazimara.com/voice/status` |
+| Messaging webhook (POST) | `https://patchline.aiazimara.com/webhooks/twilio/sms-inbound` |
 | Number | `+12674904795` (also registered to the demo tenant by the seed) |
 
 Account note (verified 2026-12-21): the account is Full with ~$25 balance; US/UG/GB geo permissions allow low-risk numbers. **+1 destinations are rejected with Twilio 21216** ("Account not allowed to call +1…") because the account was created outside the US/Canada on/after 8 Oct 2025 and has no approved **Primary Customer Profile** in Trust Hub. Inbound calls and calls to non-+1 permitted countries work. Upload a Business Primary Customer Profile in Trust Hub if +1 outbound is required.
@@ -87,7 +94,7 @@ Account note (verified 2026-12-21): the account is Full with ~$25 balance; US/UG
 
 ## Notes for the demo video capture
 
-The Playwright recorder (`scripts/demo-video/record_flows.mjs`) drives this deployment over HTTPS at 1920×1080. It expects the demo tenant to be seeded, signs in as `admin@patchline.demo`, and runs approve → mark started → mark completed → attach field evidence → reviewer notes → verify, then resets the demo through the API. Production data was reset after the capture; the demo walkthrough itself remains in the video.
+The Playwright recorder (`scripts/demo-video/record_flows.mjs`) drives this deployment over HTTPS at 1920×1080 (default `DEMO_BASE=https://patchline.aiazimara.com`). It expects the demo tenant to be seeded, signs in as `admin@patchline.demo`, and runs approve → mark started → mark completed → attach field evidence → reviewer notes → verify, then resets the demo through the API. Production data was reset after the capture; the demo walkthrough itself remains in the video.
 
 ## Local check on this machine
 

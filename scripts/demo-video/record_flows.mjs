@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
-const BASE = (process.env.DEMO_BASE ?? "https://patchline-3i4e.onrender.com").replace(/\/$/, "");
+const BASE = (process.env.DEMO_BASE ?? "https://patchline.aiazimara.com").replace(/\/$/, "");
 const OUT = path.resolve(process.argv[2] ?? path.join(ROOT, ".tmp", "video", "screen"));
 const ONLY = process.argv.slice(3);
 const ADMIN = { email: "admin@patchline.demo", password: "patchline-demo" };
