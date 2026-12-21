@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Line, OrbitControls, Text } from "@react-three/drei";
 import * as THREE from "three";
@@ -137,21 +137,47 @@ function Scene({ graph, onSelect, selected, freshIds }: { graph: LoomGraphDTO; o
  * arrival animation. Falls back to a 2D SVG when WebGL is unavailable or the
  * user prefers reduced data.
  */
+/** Catches WebGL/context-loss errors and renders the 2D SVG fallback instead of a blank panel. */
+class LoomErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  componentDidCatch(): void {
+    // Rendering errors are non-fatal: the 2D fallback keeps every node accessible.
+  }
+  render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 export function RepairLoom({ graph, height = 420, onSelect }: { graph: LoomGraphDTO; height?: number; onSelect?: (node: LoomNodeDTO | null) => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<"auto" | "3d" | "2d">("auto");
   const [freshIds] = useState<Set<string>>(new Set());
+  const [mounted, setMounted] = useState(false);
   const selectedNode = graph.nodes.find((n) => n.id === selected) ?? null;
+  useEffect(() => {
+    // Mount the WebGL canvas after the first paint so the canvas is never
+    // created inside a parent that is still animating in (which can leave
+    // headless / software GL contexts unpainted until the next interaction).
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const webgl = useMemo(() => {
     if (typeof window === "undefined") return false;
     try {
       const c = document.createElement("canvas");
-      return Boolean(c.getContext("webgl2") ?? c.getContext("webgl"));
+      const gl = c.getContext("webgl2") ?? c.getContext("webgl");
+      if (!gl) return false;
+      // Release the probe context so it does not count against GPU limits.
+      (gl as WebGL2RenderingContext).getExtension("WEBGL_lose_context")?.loseContext();
+      return true;
     } catch {
       return false;
     }
   }, []);
-  const use3d = mode === "3d" || (mode === "auto" && webgl);
+  const use3d = webgl && mounted && (mode === "3d" || mode === "auto");
 
   const select = (id: string | null) => {
     setSelected(id);
@@ -166,17 +192,26 @@ export function RepairLoom({ graph, height = 420, onSelect }: { graph: LoomGraph
           <span className="badge live">{graph.nodes.filter((n) => n.kind === "INCIDENT").length} incidents</span>
           <span className="badge ok">{graph.edges.filter((e) => e.kind === "REPORT_LINK").length} report links</span>
           <div role="group" aria-label="Loom display mode" className="row gap-4">
-            <button type="button" className={mode === "3d" ? "btn primary" : "btn ghost"} onClick={() => setMode("3d")} disabled={!webgl}>3D</button>
-            <button type="button" className={mode === "2d" ? "btn primary" : "btn ghost"} onClick={() => setMode("2d")}>2D</button>
-            <button type="button" className={mode === "auto" ? "btn primary" : "btn ghost"} onClick={() => setMode("auto")}>Auto</button>
+            <button type="button" className={`btn sm ${mode === "3d" ? "primary" : "ghost"}`} onClick={() => setMode("3d")} disabled={!webgl} aria-pressed={mode === "3d"}>3D</button>
+            <button type="button" className={`btn sm ${mode === "2d" ? "primary" : "ghost"}`} onClick={() => setMode("2d")} aria-pressed={mode === "2d"}>2D</button>
+            <button type="button" className={`btn sm ${mode === "auto" ? "primary" : "ghost"}`} onClick={() => setMode("auto")} aria-pressed={mode === "auto"}>Auto</button>
           </div>
         </div>
       </div>
       <div style={{ position: "relative", height }}>
         {use3d ? (
-          <Canvas camera={{ position: [0, 10, 18], fov: 45 }} dpr={[1, 1.6]} gl={{ antialias: true, powerPreference: "low-power" }} onPointerMissed={() => select(null)}>
-            <Scene graph={graph} selected={selected} onSelect={select} freshIds={freshIds} />
-          </Canvas>
+          <LoomErrorBoundary fallback={<Loom2D graph={graph} selected={selected} onSelect={select} />}>
+            <Canvas
+              frameloop="always"
+              camera={{ position: [0, 10, 18], fov: 45 }}
+              dpr={[1, 1.6]}
+              gl={{ antialias: true, powerPreference: "low-power" }}
+              onPointerMissed={() => select(null)}
+              fallback={<Loom2D graph={graph} selected={selected} onSelect={select} />}
+            >
+              <Scene graph={graph} selected={selected} onSelect={select} freshIds={freshIds} />
+            </Canvas>
+          </LoomErrorBoundary>
         ) : (
           <Loom2D graph={graph} selected={selected} onSelect={select} />
         )}
@@ -189,7 +224,7 @@ export function RepairLoom({ graph, height = 420, onSelect }: { graph: LoomGraph
           ))}
         </div>
         {selectedNode && (
-          <div className="panel" style={{ position: "absolute", right: 12, top: 12, width: 260, padding: 12, background: "rgba(16,30,32,0.94)" }}>
+          <div className="panel" style={{ position: "absolute", right: 12, top: 12, width: "min(270px, calc(100% - 24px))", padding: 12, background: "rgba(10,20,22,0.95)" }}>
             <div className="row spread">
               <strong className="small">{selectedNode.label}</strong>
               <button type="button" className="btn ghost" aria-label="Close details" onClick={() => select(null)}>×</button>

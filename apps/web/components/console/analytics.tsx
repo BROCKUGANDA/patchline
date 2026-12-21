@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { formatHours } from "../../lib/domain";
 import type { AnalyticsData } from "../../lib/types";
-import { SignalLoader } from "../../components/ui";
+import { EmptyState, SignalLoader } from "../../components/ui";
 import { PageHead } from "../../components/shell";
 
 export function Analytics() {
@@ -17,12 +17,13 @@ export function Analytics() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
-  if (error) return <div className="badge bad">{error}</div>;
+  if (error) return <div className="notice bad" role="alert">{error}</div>;
   if (!data) return <SignalLoader label="Computing operational analytics" />;
 
   const maxVolume = Math.max(1, ...data.incidentVolume.map((v) => v.count));
   const maxCategory = Math.max(1, ...data.byCategory.map((c) => c.count));
-  const pct = (v: number | null) => (v == null ? "Not enough data" : `${(v * 100).toFixed(1)}%`);
+  const labelEvery = Math.max(1, Math.ceil(data.incidentVolume.length / 8));
+  const windowTotal = data.incidentVolume.reduce((n, v) => n + v.count, 0);
 
   return (
     <div className="stack">
@@ -36,24 +37,39 @@ export function Analytics() {
       <div className="grid cols-4">
         <div className="panel metric teal"><span className="label">Verified resolution rate</span><span className="value">{data.verifiedResolutionRate == null ? "—" : `${Math.round(data.verifiedResolutionRate * 100)}%`}</span><span className="hint">Verified or closed ÷ all incidents</span></div>
         <div className="panel metric amber"><span className="label">Reopened rate</span><span className="value">{data.reopenedRate == null ? "—" : `${Math.round(data.reopenedRate * 100)}%`}</span><span className="hint">Reopened events ÷ incidents</span></div>
-        <div className="panel metric"><span className="label">Duplicate reports linked</span><span className="value">{data.duplicateReduction.linkedReports}</span><span className="hint">{data.duplicateReduction.totalReports} reports → {data.duplicateReduction.separateIncidents} incidents</span></div>
+        <div className="panel metric accent"><span className="label">Duplicate reports linked</span><span className="value">{data.duplicateReduction.linkedReports}</span><span className="hint">{data.duplicateReduction.totalReports} reports → {data.duplicateReduction.separateIncidents} incidents</span></div>
         <div className="panel metric"><span className="label">SMS delivered / failed</span><span className="value">{data.smsDelivery.delivered}<span className="muted" style={{ fontSize: 18 }}> / {data.smsDelivery.failed}</span></span><span className="hint">{data.smsDelivery.pending} pending</span></div>
       </div>
 
       <div className="grid cols-2" style={{ alignItems: "start" }}>
         <section className="panel">
-          <div className="panel-head"><h3>Incident volume (30 days)</h3></div>
+          <div className="panel-head">
+            <h3>Incident volume (30 days)</h3>
+            <span className="tiny muted">Peak {maxVolume}/day</span>
+          </div>
           <div className="p-16">
             {data.incidentVolume.length === 0 ? (
-              <div className="empty">No incidents recorded in the last 30 days.</div>
+              <EmptyState title="No incidents in the last 30 days" hint="Volume appears as calls create reports." />
             ) : (
-              <div className="row" style={{ alignItems: "flex-end", gap: 6, height: 160 }} aria-label="Incident volume bar chart">
-                {data.incidentVolume.map((v) => (
-                  <div key={v.date} title={`${v.date}: ${v.count}`} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center" }}>
-                    <div style={{ width: "100%", height: `${(v.count / maxVolume) * 130}px`, minHeight: 4, background: "linear-gradient(180deg, var(--signal-lime), rgba(199,243,107,0.3))", borderRadius: "3px 3px 0 0" }} />
-                    <span className="tiny muted" style={{ writingMode: "vertical-rl", fontSize: 9 }}>{v.date.slice(5)}</span>
+              <div
+                className="chart"
+                role="img"
+                aria-label={`Incident volume over ${data.incidentVolume.length} days, peak ${maxVolume} per day, ${windowTotal} total`}
+              >
+                {data.incidentVolume.map((v, idx) => (
+                  <div key={v.date} className="chart-bar" title={`${v.date}: ${v.count} incident${v.count === 1 ? "" : "s"}`}>
+                    <div className="fill" style={{ height: `${Math.max(4, (v.count / maxVolume) * 140)}px` }} />
+                    <span className="date">
+                      {idx % labelEvery === 0 || idx === data.incidentVolume.length - 1 ? v.date.slice(5) : ""}
+                    </span>
                   </div>
                 ))}
+              </div>
+            )}
+            {data.incidentVolume.length > 0 && (
+              <div className="row spread tiny muted mt-8">
+                <span>Window total: {windowTotal}</span>
+                <span>Dates in YYYY-MM-DD</span>
               </div>
             )}
           </div>
@@ -61,12 +77,21 @@ export function Analytics() {
 
         <section className="panel">
           <div className="panel-head"><h3>By category</h3></div>
-          <div className="p-16 stack gap-8">
-            {data.byCategory.length === 0 && <div className="empty">No incidents yet.</div>}
+          <div className="p-16 stack gap-12">
+            {data.byCategory.length === 0 && <EmptyState title="No incidents yet" hint="Categories appear once reports are classified." />}
             {data.byCategory.map((c) => (
               <div key={c.category} className="stack gap-4">
                 <div className="row spread small"><span>{c.category.replace(/_/g, " ")}</span><span className="mono">{c.count}</span></div>
-                <div style={{ height: 6, background: "var(--surface-2)", borderRadius: 3 }}><div style={{ width: `${(c.count / maxCategory) * 100}%`, height: "100%", background: "var(--electric-teal)", borderRadius: 3 }} /></div>
+                <div style={{ height: 7, background: "var(--surface-2)", borderRadius: 99, overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${Math.max(4, (c.count / maxCategory) * 100)}%`,
+                      height: "100%",
+                      background: "linear-gradient(90deg, rgba(88,216,202,0.55), var(--electric-teal))",
+                      borderRadius: 99,
+                    }}
+                  />
+                </div>
               </div>
             ))}
           </div>

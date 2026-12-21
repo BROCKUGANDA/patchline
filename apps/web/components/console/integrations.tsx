@@ -117,8 +117,8 @@ export function Integrations() {
           </section>
         ))}
       </div>
-      <section className="panel p-16">
-        <div className="eyebrow mb-8">Integration logs</div>
+      <section className="panel p-16 stack gap-8">
+        <div className="eyebrow">Integration logs</div>
         <IntegrationLogs />
       </section>
     </div>

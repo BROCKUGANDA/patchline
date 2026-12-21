@@ -90,6 +90,13 @@ export function Disclosure({ title, children, defaultOpen = false }: { title: Re
 
 /** Optional haptic feedback where the browser exposes it; silent no-op elsewhere. */
 export function haptic(pattern: number | number[] = 12): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (window.localStorage.getItem("patchline.haptics") === "off") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  } catch {
+    // storage or matchMedia unavailable: fall through
+  }
   if (typeof navigator !== "undefined" && "vibrate" in navigator && typeof navigator.vibrate === "function") {
     navigator.vibrate(pattern);
   }

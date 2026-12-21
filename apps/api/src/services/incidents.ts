@@ -33,8 +33,15 @@ export interface CreateReportResult {
 }
 
 function titleFor(category: InfrastructureCategory, problem: string): string {
+  void category;
   const clean = problem.replace(/\s+/g, " ").trim();
-  const short = clean.length > 90 ? `${clean.slice(0, 87)}…` : clean;
+  let short = clean;
+  if (clean.length > 90) {
+    const cut = clean.slice(0, 87);
+    const lastSpace = cut.lastIndexOf(" ");
+    const head = (lastSpace > 40 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!?-]+$/, "");
+    short = `${head}…`;
+  }
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 

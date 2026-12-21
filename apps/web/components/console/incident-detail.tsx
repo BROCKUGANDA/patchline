@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { api, API_URL } from "../../lib/api";
 import { relativeTime, statusLabel, statusTone } from "../../lib/domain";
 import type { IncidentDetail } from "../../lib/types";
 import { haptic, SignalLoader } from "../../components/ui";
@@ -88,7 +88,7 @@ export function IncidentDetailView() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001"}/api/incidents/${id}/evidence/upload`, {
+      const res = await fetch(`${API_URL}/api/incidents/${id}/evidence/upload`, {
         method: "POST",
         credentials: "include",
         body: form,
@@ -121,17 +121,37 @@ export function IncidentDetailView() {
     }
   }
 
-  if (error && !incident) return <div className="badge bad">{error}</div>;
+  if (error && !incident) {
+    return (
+      <div className="notice bad" role="alert">
+        {id ? `Could not load incident: ${error}` : "Choose an incident from the list."}
+      </div>
+    );
+  }
   if (!incident) return <SignalLoader label="Loading incident" />;
   const Icon = categoryIcon(incident.category);
   const actions = NEXT_ACTIONS[incident.status] ?? [];
+  const assetSuffix =
+    incident.assetName && incident.assetName.toLowerCase() !== incident.locationText.toLowerCase()
+      ? ` · ${incident.assetName}`
+      : "";
+  const steps = [
+    { key: "NEW", label: "Reported", statuses: ["NEW", "REOPENED"] },
+    { key: "TRIAGE", label: "Triage", statuses: ["TRIAGING"] },
+    { key: "REVIEW", label: "Review", statuses: ["AWAITING_REVIEW", "APPROVED"] },
+    { key: "ASSIGNED", label: "Assigned", statuses: ["ASSIGNED"] },
+    { key: "WORK", label: "In progress", statuses: ["IN_PROGRESS", "AWAITING_VERIFICATION"] },
+    { key: "DONE", label: "Verified", statuses: ["VERIFIED_RESOLVED", "CLOSED"] },
+  ];
+  const isBad = incident.status === "REJECTED" || incident.status === "DUPLICATE_LINKED";
+  const currentStep = steps.findIndex((s) => s.statuses.includes(incident.status));
 
   return (
     <div className="stack">
       <PageHead
         eyebrow={`Incident ${incident.reference}`}
         title={incident.title}
-        description={`${incident.locationText}${incident.assetName ? ` · ${incident.assetName}` : ""}`}
+        description={`${incident.locationText}${assetSuffix}`}
         actions={
           <>
             <span className={`severity ${incident.severity}`}>{incident.severity}</span>
@@ -140,9 +160,29 @@ export function IncidentDetailView() {
           </>
         }
       />
-      {error && <div className="badge bad" role="alert">{error}</div>}
+      {error && <div className="notice bad" role="alert">{error}</div>}
 
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", alignItems: "start" }}>
+      <section className="panel" aria-label="Incident lifecycle">
+        <ol className="stepper">
+          {steps.map((s, idx) => {
+            const cls = isBad && idx === currentStep ? "bad" : idx < currentStep ? "done" : idx === currentStep ? "current" : "";
+            return (
+              <li key={s.key} className={cls} aria-current={idx === currentStep ? "step" : undefined}>
+                <span className="pip" aria-hidden="true">{idx < currentStep ? "✓" : idx + 1}</span>
+                {s.label}
+              </li>
+            );
+          })}
+          {isBad && (
+            <li className="bad" aria-current="step">
+              <span className="pip" aria-hidden="true">!</span>
+              {statusLabel(incident.status)}
+            </li>
+          )}
+        </ol>
+      </section>
+
+      <div className="detail-layout">
         <div className="stack">
           <section className="panel">
             <div className="panel-head">
@@ -154,7 +194,7 @@ export function IncidentDetailView() {
                 <div key={r.id} className="panel p-16" style={{ background: "var(--surface)" }}>
                   <div className="row spread">
                     <div className="row gap-8">
-                      <span className="badge muted">#{idx + 1} {r.source}</span>
+                      <span className="badge muted">#{idx + 1} {r.source === "SEED" ? "SEEDED DEMO REPORT" : r.source}</span>
                       <span className={`severity ${r.severity}`}>{r.severity}</span>
                     </div>
                     <span className="tiny muted mono">{new Date(r.createdAt).toLocaleString()}</span>
@@ -201,14 +241,14 @@ export function IncidentDetailView() {
                   <span className="tiny muted">{e.submittedBy} · {relativeTime(e.createdAt)}</span>
                 </div>
               ))}
-              <div className="row gap-8 mt-8">
-                <select className="select" style={{ width: 170 }} value={evidenceKind} onChange={(e) => setEvidenceKind(e.target.value)} aria-label="Evidence kind">
+              <div className="row gap-8 mt-8 wrap" style={{ alignItems: "stretch" }}>
+                <select className="select" style={{ width: 160, flex: "none" }} value={evidenceKind} onChange={(e) => setEvidenceKind(e.target.value)} aria-label="Evidence kind">
                   <option value="FIELD_REPORT">Field report</option>
                   <option value="NOTE">Note</option>
                   <option value="PHOTO_URL">Photo URL</option>
                   <option value="DOCUMENT_URL">Document URL</option>
                 </select>
-                <input className="input grow" placeholder="What did the field see? (required for verification)" value={evidenceText} onChange={(e) => setEvidenceText(e.target.value)} aria-label="Evidence content" />
+                <input className="input grow" style={{ minWidth: 220 }} placeholder="What did the field see? (required for verification)" value={evidenceText} onChange={(e) => setEvidenceText(e.target.value)} aria-label="Evidence content" />
                 <button className="btn" disabled={busy || evidenceText.trim().length < 3} onClick={() => void addEvidence()}>Attach</button>
                 <label className="btn" style={{ cursor: busy ? "wait" : "pointer" }}>
                   Upload photo/PDF

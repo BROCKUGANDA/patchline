@@ -1,5 +1,7 @@
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+// Same-origin by default: in the single-service deployment the API serves the
+// exported web build, so relative URLs are correct without build-time env.
+// Split-host local development can set NEXT_PUBLIC_API_URL=http://localhost:3001.
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 let lastReportAt = 0;
 let lastReportKey = "";

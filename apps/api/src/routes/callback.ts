@@ -52,6 +52,10 @@ export async function callbackRoutes(app: FastifyInstance): Promise<void> {
         statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
         statusCallbackMethod: "POST",
       });
+    // Record the dial as soon as Twilio accepts it so ringing / no-answer /
+      // busy status callbacks update a visible call row instead of vanishing.
+      await ensureCallSession(app, { tenantId: tenant.tenantId, callSid: call.sid, from: cfg.twilio.phoneNumber, to: phone });
+      await app.db.update(schema.calls).set({ status: "RINGING", stage: "DIALING" }).where(eq(schema.calls.callSid, call.sid));
       await recordAudit(app.db, {
         tenantId: tenant.tenantId,
         actorType: "CALLER",
@@ -63,10 +67,10 @@ export async function callbackRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       request.log.error({ err }, "Outbound callback failed");
       const message = (err as Error).message;
-      const geoBlocked = /21215|not authorized to call/i.test(message);
+      const blocked = /21215|21216|not allowed to call|not authorized to call/i.test(message);
       return reply.code(502).send({
-        error: geoBlocked
-          ? "Twilio geo-permissions block calls to that country on this account. Call the number instead."
+        error: blocked
+          ? "Twilio blocked the outbound call to that number (geo permissions, or the +1 Primary Customer Profile requirement for accounts outside the US/Canada). Dial the number instead."
           : `Twilio could not place the call: ${message}`,
       });
     }

@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
-import { BrandMark } from "./icons";
+import { BrandMark, IconVerify } from "./icons";
 import { SignalLoader } from "./ui";
 
 const DEMO = [
-  { role: "Administrator", email: "admin@patchline.demo" },
-  { role: "Reviewer", email: "reviewer@patchline.demo" },
-  { role: "Field technician", email: "field@patchline.demo" },
+  { role: "Administrator", email: "admin@patchline.demo", note: "Full access · phone numbers, people, demo reset" },
+  { role: "Reviewer", email: "reviewer@patchline.demo", note: "Verifies repairs and approves dispatches" },
+  { role: "Field technician", email: "field@patchline.demo", note: "Submits evidence from the field" },
 ];
 
 type LoginMode = "login" | "register" | "mfa" | "reset-request" | "reset-confirm";
@@ -87,62 +87,89 @@ export function Login() {
     }
   }
 
-  if (loading) return <div className="center" style={{ minHeight: "100vh" }}><SignalLoader label="Checking session" /></div>;
+  if (loading) {
+    return (
+      <div className="center" style={{ minHeight: "100vh" }}>
+        <SignalLoader label="Checking session" />
+      </div>
+    );
+  }
+
+  const heading =
+    mode === "login"
+      ? "Sign in"
+      : mode === "register"
+        ? "Create organisation"
+        : mode === "mfa"
+          ? "Two-factor verification"
+          : "Reset password";
 
   return (
-    <div className="center" style={{ minHeight: "100vh", padding: 24 }}>
-      <div className="grid" style={{ width: "min(960px, 100%)", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 24 }}>
-        <div className="stack" style={{ alignContent: "center" }}>
-          <Link href="/" className="row gap-8" style={{ alignItems: "center" }}>
+    <div className="auth-wrap">
+      <div className="auth-grid">
+        <div className="auth-aside">
+          <Link href="/" className="brand-lockup" aria-label="PATCHLINE home">
             <BrandMark size={34} />
-            <strong style={{ fontFamily: "var(--font-display)", letterSpacing: "0.14em", fontSize: 18 }}>PATCHLINE</strong>
+            <strong>PATCHLINE</strong>
           </Link>
-          <h1 style={{ marginTop: 18 }}>Operations console</h1>
-          <p className="muted">
-            Sign in to review incidents, approve dispatches and verify field work. Demo mode includes a seeded
-            water-point scenario. Real calls and simulated calls share the same pipeline.
+          <span className="eyebrow">Operations console</span>
+          <h1>Sign in to review, approve and verify.</h1>
+          <p>
+            Review incidents, approve dispatches and verify field work. Demo mode includes a seeded water-point
+            scenario. Real calls and simulated calls share the same pipeline.
           </p>
-          <div className="panel p-16 stack">
-            <span className="eyebrow">Seeded demo accounts</span>
+          <div className="auth-demo">
+            <span className="eyebrow plain">Seeded demo accounts · click to fill</span>
             {DEMO.map((d) => (
-              <button key={d.email} type="button" className="row spread" style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, font: "inherit", textAlign: "left" }} onClick={() => { setMode("login"); setEmail(d.email); setPassword("patchline-demo"); }}>
-                <span>{d.role}</span>
-                <code className="muted">{d.email}</code>
+              <button
+                key={d.email}
+                type="button"
+                className="demo-account"
+                onClick={() => {
+                  setMode("login");
+                  setEmail(d.email);
+                  setPassword("patchline-demo");
+                  setError(null);
+                }}
+              >
+                <span>
+                  <span className="role">{d.role}</span>
+                  <span className="tiny muted" style={{ display: "block" }}>{d.note}</span>
+                </span>
+                <code>{d.email}</code>
               </button>
             ))}
-            <span className="tiny muted">Password for all demo accounts: <code>patchline-demo</code></span>
+            <span className="tiny muted">
+              Password for all demo accounts: <code>patchline-demo</code>
+            </span>
           </div>
         </div>
 
-        <form
-          className="panel p-24 stack"
-          onSubmit={submit}
-          aria-label={
-            mode === "login"
-              ? "Sign in"
-              : mode === "register"
-                ? "Create organisation"
-                : mode === "mfa"
-                  ? "Two-factor verification"
-                  : "Reset password"
-          }
-        >
-          <div className="row spread">
-            <h2>
-              {mode === "login"
-                ? "Sign in"
-                : mode === "register"
-                  ? "Create organisation"
-                  : mode === "mfa"
-                    ? "Two-factor verification"
-                    : "Reset password"}
-            </h2>
-            {(mode === "login" || mode === "register") && (
-              <button type="button" className="btn ghost" onClick={() => setMode(mode === "login" ? "register" : "login")}>
-                {mode === "login" ? "New organisation" : "Have an account?"}
+        <form className="panel auth-card" onSubmit={submit} aria-label={heading}>
+          {(mode === "login" || mode === "register") && (
+            <div className="auth-tabs" role="tablist" aria-label="Account mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                className={mode === "login" ? "active" : ""}
+                onClick={() => { setMode("login"); setError(null); setNotice(null); }}
+              >
+                Sign in
               </button>
-            )}
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "register"}
+                className={mode === "register" ? "active" : ""}
+                onClick={() => { setMode("register"); setError(null); setNotice(null); }}
+              >
+                New organisation
+              </button>
+            </div>
+          )}
+          <h2>{heading}</h2>
+
           {mode === "register" && (
             <>
               <label className="field">
@@ -198,17 +225,20 @@ export function Login() {
               </label>
             </>
           )}
+
           {notice && (
-            <div className="badge" role="status" style={{ borderColor: "var(--teal, #58d8ca)", color: "var(--teal, #58d8ca)" }}>
-              {notice}
+            <div className="notice ok" role="status">
+              <IconVerify size={15} />
+              <span>{notice}</span>
             </div>
           )}
           {error && (
-            <div className="badge bad" role="alert">
+            <div className="notice bad" role="alert">
               {error}
             </div>
           )}
-          <button className="btn primary" type="submit" disabled={busy}>
+
+          <button className="btn primary auth-submit full" type="submit" disabled={busy}>
             {busy
               ? "Working…"
               : mode === "login"
@@ -224,7 +254,7 @@ export function Login() {
           {(mode === "login" || mode === "mfa" || mode === "reset-request" || mode === "reset-confirm") && (
             <button
               type="button"
-              className="btn ghost"
+              className="auth-link"
               onClick={() => {
                 setError(null);
                 setNotice(null);
@@ -235,7 +265,8 @@ export function Login() {
             </button>
           )}
           <p className="tiny muted" style={{ margin: 0 }}>
-            Sessions are httpOnly cookies with server-side expiry. No credentials are stored in the browser.
+            Sessions are httpOnly cookies with server-side expiry. No credentials are stored in the browser.{" "}
+            <Link href="/" style={{ color: "var(--electric-teal)" }}>Back to the public site</Link>
           </p>
         </form>
       </div>

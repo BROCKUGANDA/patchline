@@ -45,7 +45,7 @@ export function PageHead({ eyebrow, title, description, actions }: { eyebrow?: s
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
-      {actions && <div className="row">{actions}</div>}
+      {actions && <div className="row page-head-actions">{actions}</div>}
     </header>
   );
 }

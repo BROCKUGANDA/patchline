@@ -28,16 +28,27 @@ export function Nav() {
           <small>Signal Fabric</small>
         </span>
       </Link>
+      <div className="nav-section-label">Operations</div>
       {LINKS.map((l) => {
         const active = l.href === "/console" ? pathname === "/console" : pathname?.startsWith(l.href);
         const Icon = l.icon;
         return (
           <Link key={l.href} href={l.href} className="nav-link" aria-current={active ? "page" : undefined}>
             <Icon size={16} />
-            {l.label}
+            <span>{l.label}</span>
           </Link>
         );
       })}
+      {me && (
+        <button
+          type="button"
+          className="nav-signout"
+          onClick={() => void logout().then(() => { window.location.href = "/console/login/"; })}
+        >
+          <IconLogout size={16} />
+          <span>Sign out</span>
+        </button>
+      )}
       <div className="nav-foot">
         {me && (
           <>

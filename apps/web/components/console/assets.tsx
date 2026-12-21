@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { api, API_URL } from "../../lib/api";
 import { hasRole } from "../../lib/domain";
 import { useSession } from "../../lib/session";
 import type { AssetDTO } from "../../lib/types";
@@ -73,7 +73,7 @@ export function AssetRegistry() {
           ) : undefined
         }
       />
-      {error && <div className="badge bad" role="alert">{error}</div>}
+      {error && <div className="notice bad" role="alert">{error}</div>}
 
       {creating && (
         <form className="panel p-16 stack" onSubmit={create}>
@@ -98,9 +98,9 @@ export function AssetRegistry() {
       )}
 
       <div className="panel p-16 row gap-8">
-        <span style={{ color: "var(--muted)" }}><IconSearch size={16} /></span>
-        <input className="input grow" placeholder="Search assets by name, code or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search assets" />
-        <a className="btn" href={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001"}/api/assets/export`} target="_blank" rel="noreferrer">Export CSV</a>
+        <span style={{ color: "var(--muted)", display: "inline-flex" }}><IconSearch size={16} /></span>
+        <input className="input grow" style={{ minWidth: 200 }} placeholder="Search assets by name, code or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search assets" />
+        <a className="btn" href={`${API_URL}/api/assets/export`} target="_blank" rel="noreferrer">Export CSV</a>
       </div>
 
       {loading ? (
@@ -126,7 +126,7 @@ export function AssetRegistry() {
                   <span className={`badge ${a.condition === "OPERATIONAL" ? "ok" : a.condition === "OUT_OF_SERVICE" ? "bad" : a.condition === "DEGRADED" ? "warn" : "muted"}`}>{a.condition}</span>
                   {typeof a.openIncidents === "number" && a.openIncidents > 0 && <span className="badge warn">{a.openIncidents} open incident(s)</span>}
                 </div>
-                <div className="row gap-8">
+                <div className="row gap-8" style={{ marginTop: "auto", paddingTop: 4 }}>
                   <a className="btn ghost" href={`/console/incidents/?q=${encodeURIComponent(a.name)}`}>Incidents</a>
                   {canAdmin && (
                     <button className="btn danger" onClick={() => void archive(a.id)}>Archive</button>

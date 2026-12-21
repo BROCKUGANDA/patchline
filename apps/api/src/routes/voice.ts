@@ -186,9 +186,10 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
     const callSid = params.CallSid ?? "";
     const status = statusMap[params.CallStatus ?? ""] ?? null;
     if (callSid && status) {
+      const terminal = ["COMPLETED", "FAILED", "BUSY", "NO_ANSWER", "CANCELED"].includes(status);
       await app.db
         .update(schema.calls)
-        .set({ status, ...(["COMPLETED", "FAILED", "BUSY", "NO_ANSWER", "CANCELED"].includes(status) ? { endedAt: new Date() } : {}) })
+        .set({ status, ...(terminal ? { endedAt: new Date(), stage: "ENDED" } : {}) })
         .where(eq(schema.calls.callSid, callSid));
     }
     return reply.code(204).send();
@@ -235,8 +236,12 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
         return;
       }
     }
+    // Process frames strictly in arrival order: setup does async DB work, and
+    // a prompt/interrupt that arrives right behind it must not run before the
+    // session exists (which would drop the caller's first words).
+    let frameChain: Promise<void> = Promise.resolve();
     socket.on("message", (raw: Buffer | string) => {
-      void (async () => {
+      frameChain = frameChain.then(async () => {
         const text = raw.toString();
         let msg: Record<string, unknown>;
         try {
@@ -287,7 +292,9 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
         } else if (type === "error") {
           await session.recordEvent("relay_error", "SYSTEM", String(msg.description ?? "relay error"), true);
         }
-      })();
+      }).catch((err: unknown) => {
+        request.log.error({ err }, "Relay frame handling failed");
+      });
     });
     socket.on("close", () => {
       if (activeRelays.get(callSid) !== relayMarker) return;

@@ -105,8 +105,8 @@ export function Settings() {
   return (
     <div className="stack">
       <PageHead eyebrow="Administration" title="Settings" description="Organisation, phone numbers, people, workflow policy and demonstration controls." />
-      {message && <div className="badge ok" role="status">{message}</div>}
-      {error && <div className="badge bad" role="alert">{error}</div>}
+      {message && <div className="notice ok" role="status">{message}</div>}
+      {error && <div className="notice bad" role="alert">{error}</div>}
 
       <div className="grid cols-2" style={{ alignItems: "start" }}>
         <section className="panel">
@@ -115,6 +115,7 @@ export function Settings() {
             <div className="row spread"><span className="muted small">Name</span><strong>{info?.tenant?.name ?? "…"}</strong></div>
             <div className="row spread"><span className="muted small">Slug</span><code>{info?.tenant?.slug ?? "…"}</code></div>
             <div className="row spread"><span className="muted small">Your role</span><span className="badge ok">{me?.role}</span></div>
+            <div className="row spread"><span className="muted small">Session security</span><span className="badge ok">httpOnly cookie</span></div>
           </div>
         </section>
 
