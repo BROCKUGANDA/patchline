@@ -16,7 +16,7 @@ export function CallCentre() {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<CallDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [simText, setSimText] = useState("There is no water coming from the pump at the North Gate community hall");
+  const [simText, setSimText] = useState("There is no water coming from the pump at the North Gate community hall\nYes, please file it");
   const [simPhone, setSimPhone] = useState("+15550100009");
   const [simBusy, setSimBusy] = useState(false);
   const [simResult, setSimResult] = useState<string | null>(null);
@@ -59,9 +59,10 @@ export function CallCentre() {
     setSimBusy(true);
     setSimResult(null);
     try {
+      const utterances = simText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const res = await api<{ reply: string; incidentId: string | null; note: string }>("/api/dev/calls", {
         method: "POST",
-        json: { utterance: simText, callerPhone: simPhone },
+        json: { utterances, callerPhone: simPhone },
       });
       setSimResult(`${res.reply}${res.incidentId ? ` (incident created)` : ""}`);
       await loadCalls();
@@ -102,8 +103,8 @@ export function CallCentre() {
               </div>
               <div className="p-16 stack">
                 <p className="small muted" style={{ margin: 0 }}>
-                  Runs an utterance through the same voice session, agent and incident code as a Twilio call. No
-                  telephone is involved; results are marked simulated.
+                  Runs each line as a caller turn through the same voice session, agent and incident code as a
+                  Twilio call. No telephone is involved; results are marked simulated.
                 </p>
                 <textarea className="textarea" rows={3} value={simText} onChange={(e) => setSimText(e.target.value)} aria-label="Caller utterance" />
                 <input className="input" value={simPhone} onChange={(e) => setSimPhone(e.target.value)} aria-label="Caller phone" placeholder="Caller phone (+E.164)" />

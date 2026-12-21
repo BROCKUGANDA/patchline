@@ -51,6 +51,9 @@ export function buildConversationRelayTwiml(options: {
   ttsProvider?: string;
   transcriptionProvider?: string;
   interruptSensitivity?: "low" | "medium" | "high";
+  dtmfDetection?: boolean;
+  applicationReconnect?: boolean;
+  echoPromptFiltering?: boolean;
 }): string {
   const attrs = [
     `url="${escapeXml(options.wsUrl)}"`,
@@ -61,6 +64,16 @@ export function buildConversationRelayTwiml(options: {
     options.ttsProvider ? `ttsProvider="${escapeXml(options.ttsProvider)}"` : "",
     options.transcriptionProvider ? `transcriptionProvider="${escapeXml(options.transcriptionProvider)}"` : "",
     `interruptSensitivity="${options.interruptSensitivity ?? "medium"}"`,
+    // Caller speech stops TTS immediately (barge-in); DTMF is still reported
+    // as events without cutting the agent off mid-sentence.
+    `interruptible="speech"`,
+    `dtmfDetection="${options.dtmfDetection === false ? "false" : "true"}"`,
+    // Drop words from the caller transcript that match what the agent just
+    // said, so speaker bleed never makes the agent interrupt itself.
+    `echoPromptFiltering="${options.echoPromptFiltering === false ? "false" : "true"}"`,
+    // Twilio reconnects after a dropped WebSocket and replays buffered events;
+    // the voice session restores history and incident state by callSid.
+    `applicationReconnect="${options.applicationReconnect === false ? "false" : "true"}"`,
     `speechTimeout="auto"`,
   ].filter(Boolean);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Connect>\n    <ConversationRelay ${attrs.join(" ")} />\n  </Connect>\n</Response>`;

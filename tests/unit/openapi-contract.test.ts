@@ -8,6 +8,8 @@ process.env.PGLITE_DIR = ":memory:";
 process.env.DATABASE_URL = "";
 process.env.TWILIO_ACCOUNT_SID = "";
 process.env.TWILIO_AUTH_TOKEN = "";
+process.env.OPENAI_API_KEY = "";
+process.env.SUBQ_API_KEY = "";
 process.env.DEMO_MODE = "true";
 
 let implemented = new Set<string>();

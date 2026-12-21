@@ -38,7 +38,9 @@ async function main(): Promise<void> {
     }
     await db.insert(schema.tenantMemberships).values({ tenantId, userId, role: u.role }).onConflictDoNothing();
   }
-  const phone = process.env.DEMO_PHONE_NUMBER ?? "+15550100000";
+  // Prefer the real Twilio line configured in .env so inbound calls and the
+  // hosted callback trigger route to the demo tenant straight after seeding.
+  const phone = process.env.DEMO_PHONE_NUMBER ?? process.env.TWILIO_PHONE_NUMBER ?? "+15550100000";
   await db.insert(schema.phoneNumbers).values({ tenantId, e164: phone, label: "Demo reporting line" }).onConflictDoNothing();
   await db.insert(schema.roles).values([
     { key: "ADMIN", label: "Administrator", permissions: ["*"] },

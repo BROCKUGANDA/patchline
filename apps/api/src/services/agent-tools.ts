@@ -349,7 +349,7 @@ export function buildAgentRegistry(deps: ToolDeps): ToolRegistry {
         detail: `[${args.urgency}] ${redactSensitive(args.reason)}`,
       });
       deps.bus.publish(tenantId, "call.handoff", { callId: deps.session.callId, reason: args.reason, urgency: args.urgency });
-      return { ok: true, data: args, spoken: "I'll connect you with a person. They'll have your details." };
+      return { ok: true, data: args, spoken: "I've logged a request for a human operator to follow up with you." };
     },
   });
 

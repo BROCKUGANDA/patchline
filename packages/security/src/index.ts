@@ -59,7 +59,10 @@ export function validateTwilioWebSocketSignature(
 }
 
 const RELAY_CAPABILITY_DOMAIN = "patchline:relay-capability:v1";
-const RELAY_CAPABILITY_TTL_MS = 10 * 60_000;
+// Covers a full ConversationRelay call: with applicationReconnect enabled,
+// Twilio re-opens the same signed WSS URL after a drop, so the token must
+// stay valid for the length of the call rather than only the first dial.
+const RELAY_CAPABILITY_TTL_MS = 4 * 60 * 60_000;
 
 function relayCapabilityPayload(callSid: string, tenantId: string, expiresAt: number): string {
   return `${RELAY_CAPABILITY_DOMAIN}|${callSid}|${tenantId}|${expiresAt}`;

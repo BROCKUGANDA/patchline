@@ -23,6 +23,8 @@ const PREVIEW: LoomGraphDTO = {
   generatedAt: new Date().toISOString(),
 };
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+
 const WORKFLOW = [
   { icon: IconPhone, title: "Call", text: "A resident dials one number and describes the problem in their own words." },
   { icon: IconReport, title: "Understand", text: "The voice agent extracts the asset, location and problem, asking only what it needs." },
@@ -33,12 +35,44 @@ const WORKFLOW = [
 
 export function Landing() {
   const [number, setNumber] = useState<string | null>(null);
+  const [outboundEnabled, setOutboundEnabled] = useState(false);
+  const [callbackPhone, setCallbackPhone] = useState("");
+  const [callbackBusy, setCallbackBusy] = useState(false);
+  const [callbackMessage, setCallbackMessage] = useState<string | null>(null);
+  const [callbackError, setCallbackError] = useState<string | null>(null);
+
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001"}/api/public/config`)
+    fetch(`${API_URL}/api/public/config`)
       .then((r) => r.json())
-      .then((d: { phoneNumber?: string | null }) => setNumber(d.phoneNumber ?? null))
-      .catch(() => setNumber(null));
+      .then((d: { phoneNumber?: string | null; outboundEnabled?: boolean }) => {
+        setNumber(d.phoneNumber ?? null);
+        setOutboundEnabled(Boolean(d.outboundEnabled));
+      })
+      .catch(() => {
+        setNumber(null);
+        setOutboundEnabled(false);
+      });
   }, []);
+
+  async function requestCallback() {
+    setCallbackBusy(true);
+    setCallbackMessage(null);
+    setCallbackError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/public/callback-request`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ phone: callbackPhone.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; note?: string };
+      if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+      setCallbackMessage(data.note ?? "Calling you now. Answer to speak with the agent.");
+    } catch (err) {
+      setCallbackError((err as Error).message);
+    } finally {
+      setCallbackBusy(false);
+    }
+  }
 
   return (
     <div>
@@ -75,6 +109,35 @@ export function Landing() {
             <p className="tiny muted mt-8">
               The live telephone line appears here once the Twilio number is configured for this deployment.
             </p>
+          )}
+          {outboundEnabled && (
+            <form
+              className="stack gap-8 mt-16"
+              aria-label="Request a callback"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void requestCallback();
+              }}
+            >
+              <label className="small muted" htmlFor="callback-phone">Prefer we call you? Enter your number in international format.</label>
+              <div className="row gap-8">
+                <input
+                  id="callback-phone"
+                  className="input"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="+15551234567"
+                  value={callbackPhone}
+                  onChange={(e) => setCallbackPhone(e.target.value)}
+                />
+                <button className="btn" type="submit" disabled={callbackBusy || callbackPhone.trim().length < 7}>
+                  {callbackBusy ? "Calling…" : "Call me"}
+                </button>
+              </div>
+              {callbackMessage && <p className="small" role="status" style={{ color: "var(--electric-teal)", margin: 0 }}>{callbackMessage}</p>}
+              {callbackError && <p className="small" role="alert" style={{ color: "var(--incident-coral)", margin: 0 }}>{callbackError}</p>}
+            </form>
           )}
         </section>
 

@@ -149,6 +149,7 @@ export async function overviewRoutes(app: FastifyInstance): Promise<void> {
     const cfg = config();
     return {
       phoneNumber: cfg.twilio.phoneNumber,
+      outboundEnabled: Boolean(cfg.twilio.accountSid && cfg.twilio.authToken && cfg.twilio.phoneNumber),
       demoMode: cfg.demoMode,
       product: "PATCHLINE",
     };

@@ -1,7 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { ModelMessage, ModelProvider } from "@patchline/integrations";
-import { runAgentTurn, type AgentTurnResult } from "@patchline/agent";
-import { SilenceWatchdog, toRelayTokens } from "@patchline/voice-engine";
+import { runAgentTurnStream, trimHistory } from "@patchline/agent";
+import { SilenceWatchdog } from "@patchline/voice-engine";
 import { schema, type Db } from "@patchline/database";
 import { redactSensitive } from "@patchline/security";
 import type { EventBus } from "../events.ts";
@@ -36,11 +36,16 @@ export interface VoiceSessionOptions {
 }
 
 const MAX_HISTORY_MESSAGES = 24;
+const TERMINAL_CALL_STATUSES = ["FAILED", "BUSY", "NO_ANSWER", "CANCELED"];
+const SPEECH_FAILURE = "Sorry, I had trouble with that. Could you say it again?";
+const EMPTY_REPLY_FALLBACK = "Thanks. Is there anything else about the problem you'd like to add?";
 
 /**
  * Transport-agnostic voice conversation state for one call. Handles relay
  * prompts, partial transcripts, interruption (cancels in-flight generation),
- * dedupe of replayed events, silence nudges and graceful termination.
+ * streamed token output, silence nudges and graceful termination. History and
+ * incident state are persisted per callSid so a ConversationRelay reconnect
+ * resumes the same conversation.
  */
 export class VoiceSession {
   private history: ModelMessage[] = [];
@@ -54,8 +59,11 @@ export class VoiceSession {
   private handoffRequested = false;
   private smsConsent = false;
   private watchdog: SilenceWatchdog;
-  private pendingUtterance = "";
   private partialUtterance = "";
+  private eventSeq = 0;
+  private turnChain: Promise<void> = Promise.resolve();
+  private pendingToken = "";
+  private spokenText = "";
 
   constructor(private readonly opts: VoiceSessionOptions) {
     this.watchdog = new SilenceWatchdog(opts.silenceMs ?? 12_000, () => {
@@ -75,6 +83,13 @@ export class VoiceSession {
     const state = row.state as { history?: ModelMessage[]; incidentId?: string | null };
     if (Array.isArray(state.history)) this.history = state.history;
     if (state.incidentId) this.incidentId = state.incidentId;
+    // Transcript rows are unique on (callId, seq); resume numbering after the
+    // highest persisted event so a reconnected socket never collides.
+    const seqRows = await this.opts.db
+      .select({ maxSeq: sql<number>`coalesce(max(${schema.conversationEvents.seq}), 0)::int` })
+      .from(schema.conversationEvents)
+      .where(eq(schema.conversationEvents.callId, this.opts.callId));
+    this.eventSeq = Number(seqRows[0]?.maxSeq ?? 0);
   }
 
   private async persist(): Promise<void> {
@@ -82,7 +97,7 @@ export class VoiceSession {
       .update(schema.callSessions)
       .set({
         lastSeq: this.lastSeq,
-        state: { history: this.history.slice(-MAX_HISTORY_MESSAGES), incidentId: this.incidentId },
+        state: { history: this.history, incidentId: this.incidentId },
         updatedAt: new Date(),
       })
       .where(eq(schema.callSessions.sessionKey, this.opts.callSid));
@@ -106,29 +121,67 @@ export class VoiceSession {
     void this.recordEvent("partial_transcript", "CALLER", text, false);
   }
 
+  /** Serialises final prompts so two caller turns never generate concurrently. */
+  handlePrompt(text: string): Promise<void> {
+    const run = this.turnChain.then(() => this.onFinalPrompt(text));
+    this.turnChain = run.catch(() => undefined);
+    return run;
+  }
+
   async onFinalPrompt(text: string): Promise<void> {
     if (this.closed) return;
     this.watchdog.clear();
+    this.silentNudges = 0;
     this.partialUtterance = "";
-    this.pendingUtterance = text;
     await this.recordEvent("prompt", "CALLER", text, true);
     await this.respond(text);
   }
 
   /** Caller interrupted the agent: cancel ongoing generation immediately. */
   async onInterrupt(): Promise<void> {
+    if (this.closed) return;
     this.generation += 1;
     this.speaking = false;
+    this.pendingToken = "";
+    this.watchdog.arm();
     await this.recordEvent("interrupt", "SYSTEM", "Caller interrupted", true);
   }
 
   async onDtmf(digit: string): Promise<void> {
-    if (digit === "0") await this.onFinalPrompt("I need to speak to a person.");
+    if (digit === "0") await this.handlePrompt("I need to speak to a person.");
+  }
+
+  /** Stops in-flight generation without finalising the call row (used when the socket drops). */
+  suspend(): void {
+    this.generation += 1;
+    this.speaking = false;
+    this.pendingToken = "";
+    this.watchdog.clear();
+  }
+
+  private pushToken(text: string): void {
+    if (!text) return;
+    this.spokenText += text;
+    if (this.pendingToken) {
+      this.opts.send({ type: "text", token: this.pendingToken, last: false, preemptible: true, interruptible: true });
+    }
+    this.pendingToken = text;
+  }
+
+  private finishTokens(): void {
+    if (this.pendingToken) {
+      this.opts.send({ type: "text", token: this.pendingToken, last: true });
+      this.pendingToken = "";
+    }
+    this.speaking = false;
   }
 
   private async respond(utterance: string): Promise<void> {
     const myGeneration = ++this.generation;
     this.speaking = true;
+    this.pendingToken = "";
+    this.spokenText = "";
+    const self = this;
     const registry = buildAgentRegistry({
       db: this.opts.db,
       bus: this.opts.bus,
@@ -141,19 +194,30 @@ export class VoiceSession {
       session: {
         callId: this.opts.callId,
         callSid: this.opts.callSid,
-        incidentId: this.incidentId,
+        get incidentId() {
+          return self.incidentId;
+        },
         setIncident: (id) => {
-          this.incidentId = id;
+          self.incidentId = id;
         },
         drafts: this.drafts,
-        handoffRequested: this.handoffRequested,
-        smsConsent: this.smsConsent,
+        get handoffRequested() {
+          return self.handoffRequested;
+        },
+        set handoffRequested(value: boolean) {
+          self.handoffRequested = value;
+        },
+        get smsConsent() {
+          return self.smsConsent;
+        },
+        set smsConsent(value: boolean) {
+          self.smsConsent = value;
+        },
       },
     });
 
-    let result: AgentTurnResult;
     try {
-      result = await runAgentTurn({
+      const events = runAgentTurnStream({
         provider: this.opts.provider,
         registry,
         tenantName: this.opts.tenantName,
@@ -170,45 +234,31 @@ export class VoiceSession {
           void this.recordToolCall(name, args, toolResult.ok, toolResult.error ?? null);
         },
       });
+      for await (const event of events) {
+        if (myGeneration !== this.generation) break;
+        if (event.type === "text") {
+          this.pushToken(event.text);
+        } else if (event.type === "done") {
+          this.history = trimHistory(event.result.history, MAX_HISTORY_MESSAGES);
+        }
+      }
+      if (myGeneration !== this.generation) return;
+      if (!this.spokenText.trim()) {
+        this.pushToken(this.handoffRequested ? "I've logged a request for a human operator to follow up with you." : EMPTY_REPLY_FALLBACK);
+      }
+      this.finishTokens();
+      await this.recordEvent("agent_response", "AGENT", this.spokenText.trim(), true);
+      this.watchdog.arm();
+      await this.persist();
     } catch (err) {
       if (myGeneration !== this.generation) return;
-      const apology = "Sorry, I had trouble hearing that. Could you say it again?";
-      await this.speak(apology, myGeneration);
+      this.pendingToken = "";
+      this.spokenText = "";
+      this.pushToken(SPEECH_FAILURE);
+      this.finishTokens();
       await this.recordEvent("error", "SYSTEM", (err as Error).message, true);
-      return;
+      this.watchdog.arm();
     }
-    if (myGeneration !== this.generation) return;
-
-    this.history = result.history.slice(-MAX_HISTORY_MESSAGES);
-    const reply =
-      result.reply ||
-      (this.handoffRequested
-        ? "I'll connect you with a person shortly."
-        : "Thanks. Is there anything else about the problem you'd like to add?");
-    await this.speak(reply, myGeneration);
-    await this.persist();
-  }
-
-  private async speak(text: string, myGeneration: number): Promise<void> {
-    const safe = redactSensitive(text);
-    for (const token of safe.split(/(\s+)/)) {
-      if (myGeneration !== this.generation) return;
-      if (token) this.opts.send({ type: "text", token, last: false, preemptible: true, interruptible: true });
-    }
-    this.opts.send({ type: "text", token: "", last: true });
-    this.speaking = false;
-    await this.recordEvent("agent_response", "AGENT", safe, true);
-    this.watchdog.arm();
-  }
-
-  /** Streams a provider reply through the relay tokeniser (real-time path). */
-  async speakStream(tokens: AsyncIterable<string>, myGeneration: number): Promise<void> {
-    for await (const token of tokens) {
-      if (myGeneration !== this.generation) return;
-      this.opts.send({ type: "text", token, last: false, preemptible: true, interruptible: true });
-    }
-    this.opts.send({ type: "text", token: "", last: true });
-    this.speaking = false;
   }
 
   private async onSilence(): Promise<void> {
@@ -226,8 +276,6 @@ export class VoiceSession {
     this.opts.send({ type: "text", token: "Are you still there? Take your time.", last: true });
     this.watchdog.arm();
   }
-
-  private eventSeq = 0;
 
   async recordEvent(eventType: string, speaker: string | null, text: string | null, final: boolean): Promise<void> {
     this.eventSeq += 1;
@@ -276,11 +324,20 @@ export class VoiceSession {
   async end(status = "COMPLETED"): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    this.watchdog.clear();
-    await this.opts.db
-      .update(schema.calls)
-      .set({ status, endedAt: new Date(), stage: "ENDED" })
-      .where(eq(schema.calls.id, this.opts.callId));
+    this.suspend();
+    if (status === "COMPLETED") {
+      // A Twilio status callback may already have recorded a terminal failure
+      // (busy, no answer, failed); never overwrite that with COMPLETED.
+      await this.opts.db
+        .update(schema.calls)
+        .set({ status, endedAt: new Date(), stage: "ENDED" })
+        .where(and(eq(schema.calls.id, this.opts.callId), notInArray(schema.calls.status, TERMINAL_CALL_STATUSES)));
+    } else {
+      await this.opts.db
+        .update(schema.calls)
+        .set({ status, endedAt: new Date(), stage: "ENDED" })
+        .where(eq(schema.calls.id, this.opts.callId));
+    }
     this.opts.bus.publish(this.opts.tenantId, "call.ended", { callId: this.opts.callId, status });
     await this.persist();
   }
@@ -302,5 +359,3 @@ export async function callLatency(db: Db, tenantId: string): Promise<number | nu
   const row = rows.rows[0] as { avg: number | null } | undefined;
   return row?.avg ?? null;
 }
-
-export { toRelayTokens };

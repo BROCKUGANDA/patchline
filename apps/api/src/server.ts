@@ -78,8 +78,13 @@ export async function buildServer(opts: { logger?: boolean } = {}) {
     reply.header("x-trace-id", traceId);
   });
 
-  const webDist = resolve(process.cwd(), "apps", "web", "out");
-  if (existsSync(webDist)) {
+  // Workspace scripts run with cwd=apps/api, so anchor the exported web build
+  // to the repo root (this file lives at <root>/apps/api/src) with a cwd fallback.
+  const webDist = [
+    resolve(import.meta.dirname, "..", "..", "..", "apps", "web", "out"),
+    resolve(process.cwd(), "apps", "web", "out"),
+  ].find((candidate) => existsSync(candidate));
+  if (webDist) {
     await app.register(fastifyStatic, { root: webDist, prefix: "/" });
   }
 

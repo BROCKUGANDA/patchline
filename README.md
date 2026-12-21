@@ -14,8 +14,10 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 |---|---|---|
 | Twilio inbound voice webhook with signature validation | Implemented, needs Twilio credentials to go live | `apps/api/src/routes/voice.ts` |
 | Twilio Conversation Relay WebSocket (setup, prompt, interrupt, dtmf, error) | Implemented | `apps/api/src/routes/voice.ts`, `apps/api/src/voice/session.ts` |
-| Streaming relay tokens, interruption cancels generation, silence watchdog | Implemented | `apps/api/src/voice/session.ts` |
+| Streaming relay tokens (token-by-token TTS start), interruption cancels generation, DTMF `0` for a human, silence watchdog | Implemented | `apps/api/src/voice/session.ts`, `packages/voice-engine/src/relay.ts` |
+| Relay resilience: speech barge-in, echo-prompt filtering, `applicationReconnect` + session restore by callSid, durable tool history across turns | Implemented | `packages/voice-engine/src/relay.ts`, `apps/api/src/routes/voice.ts`, `packages/agent/src/orchestrator.ts` |
 | Controlled agent tool registry (10 tools, no approval tool) | Implemented | `apps/api/src/services/agent-tools.ts` |
+| Rule-based fallback completes the full report cycle (describe → locate → draft → confirm → submit) when no model key is set | Implemented, tested | `packages/integrations/src/scripted.ts` |
 | Deterministic correlation engine (asset, category, proximity, location, time) | Implemented | `packages/incident-engine/src/correlation.ts` |
 | Incident lifecycle with role-gated transitions + immutable audit | Implemented | `packages/incident-engine/src/lifecycle.ts`, `apps/api/src/services/incidents.ts` |
 | Dispatch proposal → human approval → work order (demo or REST adapter) | Implemented | `apps/api/src/services/dispatch.ts` |
@@ -24,8 +26,8 @@ Built for the **Twilio Voice AI Hackathon**, Track 1 (The Voice AI Agent).
 | Multi-tenant isolation on every query | Implemented, tested | `apps/api/src/auth.ts` |
 | Live Repair Loom (R3F 3D + accessible 2D fallback) | Implemented | `apps/web/components/loom.tsx` |
 | SSE live command centre, analytics, integrations, settings | Implemented | `apps/web/app/console/*` |
-| Voice simulation through the real pipeline | Implemented (clearly labelled) | `POST /api/dev/calls` |
-| Hosted callback trigger (outbound call on request) | Implemented, needs Twilio + verified number | `POST /api/public/callback-request` |
+| Voice simulation through the real pipeline, single or multi-turn (`utterances[]`) | Implemented (clearly labelled) | `POST /api/dev/calls`, Call centre UI |
+| Hosted callback trigger (landing-page "Call me" form + `POST /api/public/callback-request`) | Implemented, needs Twilio + verified number | `apps/web/components/landing.tsx`, `apps/api/src/routes/callback.ts` |
 | SMS inbound opt-out (STOP/START) and status callbacks | Implemented | `/webhooks/twilio/*` |
 | Relay WebSocket auth: short-lived HMAC capability token or Twilio signature when an auth token is configured | Implemented | `apps/api/src/routes/voice.ts`, `apps/api/src/routes/callback.ts`, `packages/security` |
 
@@ -120,8 +122,11 @@ Secrets are only read server-side. The browser bundle receives only `NEXT_PUBLIC
 2. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, and `API_BASE_URL` to the public HTTPS URL of the API.
 3. Configure the number's **Voice → A call comes in** webhook to `POST {API_BASE_URL}/voice/inbound`.
 4. Ensure the API is reachable over WSS: the relay endpoint is `{wss://API_BASE_URL}/voice/relay`.
-5. Register the number in the console under Settings → Phone numbers (tenant routing is by dialled number).
-6. For SMS, enable messaging on the number and set `TWILIO_MESSAGING_NUMBER`; status callbacks go to `POST {API_BASE_URL}/webhooks/twilio/message-status`.
+5. Register the number in the console under Settings → Phone numbers (tenant routing is by dialled number). `npm run db:seed` registers `TWILIO_PHONE_NUMBER` automatically when it is set in `.env`.
+6. Set the number's **Status callback URL** to `POST {API_BASE_URL}/voice/status` (outbound callback calls pass it automatically) so call rows record ringing/completed/failed truthfully.
+7. For SMS, enable messaging on the number and set `TWILIO_MESSAGING_NUMBER`; status callbacks go to `POST {API_BASE_URL}/webhooks/twilio/message-status`.
+
+The generated TwiML turns on `dtmfDetection`, speech barge-in (`interruptible="speech"`), `echoPromptFiltering` (so speaker bleed does not make the agent interrupt itself) and `applicationReconnect` (Twilio re-opens the same signed WSS URL after a drop; the session restores history, incident state and transcript sequence by `CallSid`). The landing page shows the dial-in number and, when outbound calling is configured, a "Call me" form that triggers an outbound call without logging in.
 
 Both webhooks validate `X-Twilio-Signature` against the exact public URL before doing anything.
 
@@ -132,7 +137,7 @@ npm run typecheck   # backend + shared packages
 npm test            # vitest: unit + integration against in-memory PGlite
 ```
 
-Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated voice pipeline, invalid login, verification requires evidence + role, and double-approval prevention. 49 tests.
+Covered scenarios include: lifecycle policy (agents can never verify/approve), correlation linking vs separation, lookback windows, severity classification, TwiML escaping and relay hardening attributes, Twilio webhook signature and relay capability-token accept/reject, password hashing, transcript redaction, rate limiting, tool-argument hardening, tenant isolation, cross-tenant incident reads, simulated single- and multi-turn voice calls (including the rule-based fallback filing a complete report), invalid login, verification requires evidence + role, and double-approval prevention. 78 tests.
 
 ## Incident lifecycle
 
@@ -167,10 +172,12 @@ For production use real PostgreSQL (`infrastructure/docker/docker-compose.yml`),
 
 ## Known limitations
 
-- **Conversation Relay protocol**: built against Twilio's documented message shapes (`setup`, `prompt`, `interrupt`, `dtmf`, `error`; outbound `text`/`end`). It has not been exercised against a live Twilio call in this environment (no Twilio credentials), so field-test before judging.
+- **Conversation Relay protocol**: built against Twilio's documented message shapes (`setup`, `prompt`, `interrupt`, `dtmf`, `error`; outbound `text`/`end`) and TwiML attributes (`dtmfDetection`, `interruptible`, `echoPromptFiltering`, `applicationReconnect`, `speechTimeout`). Streaming, interruption cancellation, reconnect restore and the rule-based fallback are covered by tests, but it has not been exercised against a live Twilio call in this environment (the stored Twilio credentials were rejected by Twilio's API with 401), so field-test with valid credentials before judging.
 - **Redis / BullMQ** are not required: rate limiting is in-process and notifications retry in-process. Multi-instance deployments should move both to Redis (interfaces are already isolated).
 - **Speech recognition / TTS** are Twilio's (Conversation Relay). No audio is recorded or stored.
-- **Provider order** is subq → OpenAI → rule-based fallback; each failure is logged and labelled in Integrations.
+- **Provider order** is subq → OpenAI → rule-based fallback; each failure is logged and labelled in Integrations. With no model key configured the fallback is deterministic (not an LLM) and still completes the full report flow end to end; set `SUBQ_API_KEY` or `OPENAI_API_KEY` for open-ended natural language.
+- **Human handoff** records a handoff request and audit event; it does not perform a live warm transfer to a human number.
+- **Hosted callback form** requires a public HTTPS deployment and valid Twilio credentials; it reports Twilio's real error (rate limit, geo-permission, unverified destination on trial accounts) instead of faking a call.
 - **Twilio trial accounts** play a trial message before TwiML and only allow verified numbers; calls must also come from a verified number.
 - **Hosted callback** places an outbound call only when Twilio is configured and the destination is verified (trial).
 - **MapLibre** is included as a dependency for optional geo views; the console ships the Loom and asset registry as the primary spatial views.

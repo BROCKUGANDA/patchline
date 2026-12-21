@@ -16,6 +16,14 @@ describe("voice TwiML", () => {
   it("builds a say with hangup", () => {
     expect(buildSayTwiml("Bye", { hangup: true })).toContain("<Hangup/>");
   });
+  it("enables DTMF, speech barge-in, echo filtering and reconnect on the relay", () => {
+    const twiml = buildConversationRelayTwiml({ wsUrl: "wss://x/relay", greeting: "Hi" });
+    expect(twiml).toContain('interruptible="speech"');
+    expect(twiml).toContain('dtmfDetection="true"');
+    expect(twiml).toContain('echoPromptFiltering="true"');
+    expect(twiml).toContain('applicationReconnect="true"');
+    expect(twiml).toContain('speechTimeout="auto"');
+  });
   it("escapes all five XML entities", () => {
     expect(escapeXml(`<&>"'`)).toBe("&lt;&amp;&gt;&quot;&apos;");
   });

@@ -41,12 +41,16 @@ export async function callbackRoutes(app: FastifyInstance): Promise<void> {
     if (!tenant) return reply.code(503).send({ error: "The calling number is not registered to an organisation" });
 
     const client = twilio(cfg.twilio.accountSid, cfg.twilio.authToken);
+    const apiBase = cfg.apiBaseUrl.replace(/\/$/, "");
     try {
       const call = await client.calls.create({
         to: phone,
         from: cfg.twilio.phoneNumber,
-        url: `${cfg.apiBaseUrl.replace(/\/$/, "")}/voice/outbound-twiml`,
+        url: `${apiBase}/voice/outbound-twiml`,
         method: "POST",
+        statusCallback: `${apiBase}/voice/status`,
+        statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+        statusCallbackMethod: "POST",
       });
       await recordAudit(app.db, {
         tenantId: tenant.tenantId,

@@ -8,7 +8,6 @@ import {
   TwilioSmsProvider,
 } from "@patchline/integrations";
 import { config } from "./config.ts";
-import { SCRIPTED_TURNS } from "./scripted-turns.ts";
 import { FailoverModelProvider } from "./failover.ts";
 
 let cachedModel: ModelProvider | null = null;
@@ -23,7 +22,7 @@ let cachedAdapter: WorkOrderAdapter | null = null;
 export function getModelProvider(): ModelProvider {
   if (cachedModel) return cachedModel;
   const cfg = config();
-  let provider: ModelProvider = new ScriptedModelProvider(SCRIPTED_TURNS);
+  let provider: ModelProvider = new ScriptedModelProvider();
   if (cfg.openai.apiKey) provider = new FailoverModelProvider(new OpenAIModelProvider(cfg.openai.apiKey, cfg.openai.model, { baseURL: cfg.openai.baseUrl ?? undefined }), provider);
   if (cfg.subq.apiKey) provider = new FailoverModelProvider(new OpenAIModelProvider(cfg.subq.apiKey, cfg.subq.model, { baseURL: cfg.subq.baseUrl, temperature: 1, maxTokens: 700, extraBody: { reasoning_effort: "low" }, supportsModelRetrieve: false, key: "subq" }), provider);
   cachedModel = provider;

@@ -33,16 +33,21 @@ remain visible on the incident.
 
 ### Without Twilio (simulated, clearly labelled)
 
-Go to **Call centre → Simulate a call**, enter an utterance and run it. It goes
-through the same voice session, agent tools and incident engine; the UI and the
-result say *simulated*.
+Go to **Call centre → Simulate a call**, enter one utterance per line and run it.
+Each line is one caller turn through the same voice session, agent tools and
+incident engine; the UI and the result say *simulated*. The default two-line
+script ("no water at the North Gate community hall" → "Yes, please file it")
+walks the whole cycle in the rule-based fallback and ends with a filed incident
+reference. A configured `SUBQ_API_KEY` or `OPENAI_API_KEY` replaces the fallback
+with a live LLM through the same pipeline.
 
 ### Hosted callback — PATCHLINE calls the judge (optional)
 
 With Twilio fully configured and `API_BASE_URL` reachable over public HTTPS/WSS
 (see the [Twilio setup steps](../../README.md#twilio-setup)), the system can place
-the outbound call instead of asking the judge to dial in. There is no on-screen
-button yet; trigger it from a terminal:
+the outbound call instead of asking the judge to dial in. The landing page shows a
+**"Prefer we call you?"** form whenever outbound calling is configured. The same
+trigger is available from a terminal:
 
 ```bash
 curl -X POST "$API_BASE_URL/api/public/callback-request" \

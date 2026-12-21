@@ -31,6 +31,12 @@ function wsUrl(path: string): string {
   return publicUrl(path).replace(/^http/, "ws");
 }
 
+// A ConversationRelay socket that drops can be reopened by Twilio
+// (applicationReconnect). Track the live socket per call and allow a grace
+// window before marking the call complete so a reconnect keeps the same row.
+const RECONNECT_GRACE_MS = 15_000;
+const activeRelays = new Map<string, symbol>();
+
 /**
  * Resolves the tenant by the Twilio number that was dialled. Unknown numbers
  * get a polite message and never touch tenant data.
@@ -201,8 +207,16 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
     let setupDone = false;
     // Authorise the upgrade with the unguessable capability token embedded in
     // the signed TwiML URL, or a valid Twilio signature when present. Fail
-    // closed if neither validates. Skipped in local dev with no auth token.
+    // closed if neither validates; without an auth token the relay is only
+    // available outside production (local development/demo instances).
     const authToken = cfg.twilio.authToken;
+    if (!authToken && process.env.NODE_ENV === "production") {
+      request.log.error("Rejected relay WebSocket: TWILIO_AUTH_TOKEN is not configured");
+      socket.close(1011, "Relay authentication is not configured");
+      return;
+    }
+    const relayMarker = Symbol(callSid);
+    activeRelays.set(callSid, relayMarker);
     if (authToken) {
       const queryParams = Object.fromEntries(Object.entries(query).map(([k, v]) => [k, String(v)]));
       const signature = request.headers["x-twilio-signature"];
@@ -265,7 +279,7 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
             session.onPartial(voicePrompt);
             return;
           }
-          await session.onFinalPrompt(voicePrompt);
+          await session.handlePrompt(voicePrompt);
         } else if (type === "interrupt") {
           await session.onInterrupt();
         } else if (type === "dtmf") {
@@ -276,7 +290,14 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
       })();
     });
     socket.on("close", () => {
-      void session?.end("COMPLETED");
+      if (activeRelays.get(callSid) !== relayMarker) return;
+      activeRelays.delete(callSid);
+      session?.suspend();
+      const timer = setTimeout(() => {
+        if (activeRelays.has(callSid)) return;
+        void session?.end("COMPLETED");
+      }, RECONNECT_GRACE_MS);
+      timer.unref?.();
     });
   });
 }

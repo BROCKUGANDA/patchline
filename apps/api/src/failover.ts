@@ -45,18 +45,21 @@ export class FailoverModelProvider implements ModelProvider {
   }
 
   async *streamChat(messages: ModelMessage[], tools?: ModelTool[]): AsyncIterable<ModelChunk> {
+    let yielded = false;
     try {
-      let yielded = false;
       for await (const chunk of this.primary.streamChat(messages, tools)) {
         yielded = true;
         yield chunk;
       }
-      if (yielded) return;
-      throw new Error("Primary provider produced no stream");
+      if (!yielded) throw new Error("Primary provider produced no stream");
+      this.fallbackActive = false;
+      this.lastPrimaryError = null;
     } catch (err) {
       this.fallbackActive = true;
       this.lastPrimaryError = (err as Error).message;
-      this.fallbackActive = true;
+      // Once tokens have already been spoken to the caller, replaying the
+      // answer through the fallback would duplicate speech. Surface the error.
+      if (yielded) throw err;
       yield* this.secondary.streamChat(messages, tools);
     }
   }

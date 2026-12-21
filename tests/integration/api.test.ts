@@ -5,6 +5,7 @@ import { closeDb, getDbHandle } from "@patchline/database";
 process.env.PGLITE_DIR = ":memory:";
 process.env.DATABASE_URL = "";
 process.env.OPENAI_API_KEY = "";
+process.env.SUBQ_API_KEY = "";
 process.env.TWILIO_ACCOUNT_SID = "";
 process.env.TWILIO_AUTH_TOKEN = "";
 process.env.DEMO_MODE = "true";
@@ -98,6 +99,40 @@ describe("API integration", () => {
     expect(transcript.some((t) => t.eventType === "agent_response")).toBe(true);
   });
 
+  it("completes a scripted report end to end through a multi-turn simulated call", async () => {
+    const org = await registerOrg("Theta Water");
+    const asset = await app.inject({
+      method: "POST", url: "/api/assets", headers: { cookie: org.cookie },
+      payload: { code: "NG-1", name: "North Gate Community Hall Water Point", category: "WATER", locationName: "North Gate", landmark: "Main gate" },
+    });
+    expect(asset.statusCode).toBe(201);
+    const res = await app.inject({
+      method: "POST", url: "/api/dev/calls", headers: { cookie: org.cookie },
+      payload: {
+        utterances: [
+          "There is no water coming from the pump at the North Gate community hall",
+          "Yes, please file it",
+        ],
+        callerPhone: "+15550100055",
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { reply: string; turns: { reply: string }[]; incidentId: string | null };
+    expect(body.turns).toHaveLength(2);
+    expect(body.turns[0]!.reply).toMatch(/shall I file that report/i);
+    expect(body.reply).toMatch(/filed with reference PL/i);
+    expect(body.incidentId).toBeTruthy();
+    const detailRes = await app.inject({ method: "GET", url: `/api/incidents/${body.incidentId}`, headers: { cookie: org.cookie } });
+    expect(detailRes.statusCode).toBe(200);
+    const { incident } = detailRes.json() as {
+      incident: { status: string; reports: { source: string; callerPhoneMasked: string | null; callSid: string | null }[] };
+    };
+    expect(incident.status).toBe("NEW");
+    expect(incident.reports).toHaveLength(1);
+    expect(incident.reports[0]).toMatchObject({ source: "VOICE", callerPhoneMasked: "•••0055" });
+    expect(incident.reports[0]!.callSid).toMatch(/^SIM-/);
+  });
+
   it("refuses invalid login and accepts valid login", async () => {
     const bad = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "none@example.org", password: "wrong-password" } });
     expect(bad.statusCode).toBe(401);
@@ -187,6 +222,7 @@ describe("API integration", () => {
     expect(res.statusCode).toBe(200);
     const body = res.json() as Record<string, unknown>;
     expect(JSON.stringify(body)).not.toMatch(/sk-|auth_token|password/i);
+    expect(body.outboundEnabled).toBe(false);
   });
 
   it("locks an account after repeated failed logins (423)", async () => {

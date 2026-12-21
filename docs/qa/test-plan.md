@@ -6,7 +6,7 @@
 - **Build gates:** `npm run typecheck` (API+web), `npm run build:api`, `npm run build:web` (static export, 13 pages).
 - **CI:** `.github/workflows/ci.yml` runs all of the above + `npm audit --audit-level=high` + Docker image builds on every PR/push to master.
 
-Entry criteria: clean typecheck. Exit criteria: 49/49 tests green, builds green, audit clean at high+, villa-check green.
+Entry criteria: clean typecheck. Exit criteria: 78/78 tests green, builds green, audit clean at high+, villa-check green.
 
 ## Coverage (T-054/T-066/T-084)
 Backend: 49 hermetic tests (37 unit incl. 6 relay-capability cases + 12 integration). **Frontend component tests: not yet implemented** (honest gap — tracked backlog; CI currently gates backend + builds). Coverage thresholds arrive with the frontend suite; until then CI gates on test/build/audit/villa success, not a % number.

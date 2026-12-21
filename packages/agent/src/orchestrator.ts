@@ -20,13 +20,20 @@ export interface AgentTurnResult {
   toolCalls: { name: string; args: string; result: ToolResult }[];
 }
 
+export type AgentStreamEvent =
+  | { type: "text"; text: string }
+  | { type: "tool"; name: string; args: string; result: ToolResult }
+  | { type: "done"; result: AgentTurnResult };
+
 /**
- * One caller turn: appends the utterance, runs the model, executes requested
- * tools through the controlled registry, and loops until the model answers in
- * text. Tool output is fed back as tool messages so the conversation stays
- * grounded in real database results.
+ * One caller turn as a stream: appends the utterance, streams model tokens as
+ * they arrive (so the voice relay can start speaking before the model
+ * finishes), executes requested tools through the controlled registry, and
+ * loops until the model answers in text. Tool output is fed back as tool
+ * messages so the conversation stays grounded in real database results.
+ * The final event carries the complete turn result.
  */
-export async function runAgentTurn(opts: AgentTurnOptions): Promise<AgentTurnResult> {
+export async function* runAgentTurnStream(opts: AgentTurnOptions): AsyncGenerator<AgentStreamEvent, void, void> {
   const history: ModelMessage[] = [
     ...opts.history,
     { role: "user", content: opts.callerUtterance },
@@ -45,34 +52,73 @@ export async function runAgentTurn(opts: AgentTurnOptions): Promise<AgentTurnRes
   const tools = opts.registry.definitions();
   const executed: AgentTurnResult["toolCalls"] = [];
   const maxRounds = opts.maxToolRounds ?? 6;
+  let spoken = "";
 
   for (let round = 0; round < maxRounds; round++) {
-    const reply = await opts.provider.chat(messages, tools);
-    if (reply.toolCalls.length === 0) {
-      const final = reply.content.trim();
-      history.push({ role: "assistant", content: final });
-      return { reply: final, history, toolCalls: executed };
+    let content = "";
+    const toolCalls: ModelToolCall[] = [];
+    for await (const chunk of opts.provider.streamChat(messages, tools)) {
+      if (chunk.type === "text") {
+        if (!chunk.text) continue;
+        content += chunk.text;
+        spoken += chunk.text;
+        yield { type: "text", text: chunk.text };
+      } else if (chunk.type === "tool_call") {
+        toolCalls.push(chunk.call);
+      }
     }
-    messages.push({ role: "assistant", content: reply.content.trim(), toolCalls: reply.toolCalls });
-    if (reply.content.trim()) history.push({ role: "assistant", content: reply.content.trim() });
-    for (const call of reply.toolCalls) {
+
+    if (toolCalls.length === 0) {
+      const final = content.trim();
+      history.push({ role: "assistant", content: final });
+      yield { type: "done", result: { reply: spoken.trim() || final, history, toolCalls: executed } };
+      return;
+    }
+
+    // Keep the tool exchange in the returned history: the next caller turn
+    // (confirmation, correction, follow-up) needs the draftId and tool output
+    // to stay grounded, for LLM and rule-based providers alike.
+    const assistantMessage: ModelMessage = { role: "assistant", content: content.trim(), toolCalls };
+    messages.push(assistantMessage);
+    history.push(assistantMessage);
+    for (const call of toolCalls) {
       const result = await opts.registry.invoke(call.name, call.arguments, opts.ctx);
       executed.push({ name: call.name, args: call.arguments, result });
       opts.onToolCall?.(call.name, call.arguments, result);
-      messages.push({ role: "tool", content: JSON.stringify(result).slice(0, 6000), toolCallId: call.id, name: call.name });
+      yield { type: "tool", name: call.name, args: call.arguments, result };
+      const toolMessage: ModelMessage = {
+        role: "tool",
+        content: JSON.stringify(result).slice(0, 6000),
+        toolCallId: call.id,
+        name: call.name,
+      };
+      messages.push(toolMessage);
+      history.push(toolMessage);
     }
   }
-  const fallback = "I'm sorry, I'm having trouble completing that. Let me connect you with a person who can help.";
+
+  const fallback = "I'm sorry, I'm having trouble completing that. Could you tell me the problem and where it is once more?";
   history.push({ role: "assistant", content: fallback });
-  return { reply: fallback, history, toolCalls: executed };
+  if (!spoken.trim()) yield { type: "text", text: fallback };
+  yield { type: "done", result: { reply: spoken.trim() || fallback, history, toolCalls: executed } };
 }
 
-/** Parses a streamed tool call safely; used by the relay path. */
-export function safeToolCall(raw: ModelToolCall): { name: string; args: string } | null {
-  try {
-    JSON.parse(raw.arguments || "{}");
-    return { name: raw.name, args: raw.arguments };
-  } catch {
-    return null;
+/** Non-streaming convenience wrapper used by tests and batch callers. */
+export async function runAgentTurn(opts: AgentTurnOptions): Promise<AgentTurnResult> {
+  let result: AgentTurnResult | null = null;
+  for await (const event of runAgentTurnStream(opts)) {
+    if (event.type === "done") result = event.result;
   }
+  return result ?? { reply: "", history: opts.history, toolCalls: [] };
+}
+
+/**
+ * Bounds persisted history without splitting a turn: an assistant tool-call
+ * message must always stay next to the tool results that follow it.
+ */
+export function trimHistory(history: ModelMessage[], maxMessages: number): ModelMessage[] {
+  if (history.length <= maxMessages) return history;
+  let start = history.length - maxMessages;
+  while (start > 0 && history[start]?.role !== "user") start -= 1;
+  return history.slice(start);
 }
