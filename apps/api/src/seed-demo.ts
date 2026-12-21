@@ -1,8 +1,69 @@
 import type { FastifyInstance } from "fastify";
 import { and, eq } from "drizzle-orm";
 import { schema } from "@patchline/database";
+import { hashPassword } from "@patchline/security";
 import { createReport } from "./services/incidents.ts";
 import { createProposal } from "./services/dispatch.ts";
+
+export const DEMO_TENANT_SLUG = "northwind-demo";
+export const DEMO_PASSWORD = "patchline-demo";
+
+/**
+ * Idempotently seeds the demo organisation (tenant, role users, roles and the
+ * configured Twilio reporting line) plus the demonstration incident world.
+ * Shared by the `db:seed` script and the server's first boot on a fresh disk.
+ */
+export async function seedDemoOrganisation(
+  app: FastifyInstance,
+  opts: { phone?: string } = {},
+): Promise<{ tenantId: string; created: boolean }> {
+  const db = app.db;
+  const existing = await db
+    .select({ id: schema.tenants.id })
+    .from(schema.tenants)
+    .where(eq(schema.tenants.slug, DEMO_TENANT_SLUG))
+    .limit(1);
+  let tenantId = existing[0]?.id;
+  const created = !tenantId;
+  if (!tenantId) {
+    const rows = await db
+      .insert(schema.tenants)
+      .values({ slug: DEMO_TENANT_SLUG, name: "Northwind Utilities (Demo)", settings: { demo: true } })
+      .returning();
+    tenantId = rows[0]!.id;
+  }
+  const users = [
+    { email: "admin@patchline.demo", name: "Ada Operator", role: "ADMIN" },
+    { email: "reviewer@patchline.demo", name: "Ravi Reviewer", role: "REVIEWER" },
+    { email: "field@patchline.demo", name: "Femi Field", role: "FIELD" },
+  ];
+  const passwordHash = await hashPassword(DEMO_PASSWORD);
+  for (const u of users) {
+    const found = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, u.email)).limit(1);
+    let userId = found[0]?.id;
+    if (!userId) {
+      const rows = await db.insert(schema.users).values({ email: u.email, name: u.name, passwordHash }).returning();
+      userId = rows[0]!.id;
+    }
+    await db.insert(schema.tenantMemberships).values({ tenantId, userId, role: u.role }).onConflictDoNothing();
+  }
+  // Prefer the real Twilio line so inbound calls and the hosted callback
+  // trigger route to the demo tenant straight after seeding.
+  const phone = opts.phone ?? process.env.DEMO_PHONE_NUMBER ?? process.env.TWILIO_PHONE_NUMBER ?? "+15550100000";
+  await db.insert(schema.phoneNumbers).values({ tenantId, e164: phone, label: "Demo reporting line" }).onConflictDoNothing();
+  await db
+    .insert(schema.roles)
+    .values([
+      { key: "ADMIN", label: "Administrator", permissions: ["*"] },
+      { key: "REVIEWER", label: "Reviewer", permissions: ["incident:verify", "dispatch:approve", "incident:read"] },
+      { key: "OPERATOR", label: "Operator", permissions: ["incident:read", "dispatch:propose", "asset:write"] },
+      { key: "FIELD", label: "Field technician", permissions: ["incident:read", "evidence:write"] },
+      { key: "VIEWER", label: "Viewer", permissions: ["incident:read"] },
+    ])
+    .onConflictDoNothing();
+  await seedDemoTenant(app, tenantId, "Northwind Utilities (Demo)");
+  return { tenantId, created };
+}
 
 /**
  * Seeds a fully-labelled demonstration world for one tenant: fictional assets,

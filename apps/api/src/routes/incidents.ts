@@ -16,6 +16,7 @@ import {
 import { schema } from "@patchline/database";
 import { requireAuth, requireRole, canVerify, tenantScope } from "../auth.ts";
 import { recordAudit } from "../audit.ts";
+import { config } from "../config.ts";
 import { changeIncidentStatus, createReport } from "../services/incidents.ts";
 import { redactSensitive } from "@patchline/security";
 
@@ -204,7 +205,7 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(415).send({ error: `Unsupported file type: ${data.mimetype}` });
     }
     const safeExt = (extname(data.filename) || ".bin").replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".bin";
-    const uploadsRoot = pathResolve(process.cwd(), "data", "uploads", tenantId, id);
+    const uploadsRoot = pathResolve(config().dataDir, "uploads", tenantId, id);
     await mkdir(uploadsRoot, { recursive: true });
     const storedName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${safeExt}`;
     const target = pathJoin(uploadsRoot, storedName);

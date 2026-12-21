@@ -20,6 +20,9 @@ let cached: Promise<DbHandle> | null = null;
 
 function pgliteDir(): string {
   if (process.env.PGLITE_DIR) return process.env.PGLITE_DIR;
+  // DATA_DIR lets a deployment put PGlite on a persistent disk without
+  // spelling out PGLITE_DIR itself.
+  if (process.env.DATA_DIR) return resolve(process.env.DATA_DIR, "pglite");
   // Anchor to the repo root (packages/database/src -> ../../..), NOT cwd:
   // workspace scripts run with cwd=apps/api or packages/database, which would
   // otherwise open three different empty databases (migrate/dev/test split-brain).

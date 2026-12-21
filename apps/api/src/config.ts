@@ -28,6 +28,8 @@ export interface AppConfig {
   apiBaseUrl: string;
   databaseUrl: string | null;
   pgliteDir: string;
+  /** Root for mutable local state (PGlite data + evidence uploads). Point at a persistent disk in production. */
+  dataDir: string;
   twilio: {
     accountSid: string | null;
     authToken: string | null;
@@ -48,16 +50,20 @@ function int(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+const REPO_DATA_DIR = resolve(import.meta.dirname, "..", "..", "..", "data");
+
 export function loadConfig(env = process.env): AppConfig {
   const webBase = env.WEB_BASE_URL ?? "http://localhost:3100";
   const apiBase = env.API_BASE_URL ?? "http://localhost:3001";
+  const dataDir = env.DATA_DIR || REPO_DATA_DIR;
   return {
     port: int(env.PORT, 3001),
     host: env.HOST ?? "0.0.0.0",
     publicBaseUrl: webBase,
     apiBaseUrl: apiBase,
     databaseUrl: env.DATABASE_URL || null,
-    pgliteDir: env.PGLITE_DIR || resolve(import.meta.dirname, "..", "..", "..", "data", "pglite"),
+    pgliteDir: env.PGLITE_DIR || resolve(dataDir, "pglite"),
+    dataDir,
     twilio: {
       accountSid: env.TWILIO_ACCOUNT_SID || null,
       authToken: env.TWILIO_AUTH_TOKEN || null,

@@ -14,6 +14,7 @@
     "build": "npm run build:web && npm run build:api",
     "build:web": "npm run build --workspace @patchline/web",
     "build:api": "tsc -p tsconfig.json --noEmit",
+    "start": "npm run start:api",
     "start:api": "npm run start --workspace @patchline/api",
     "db:generate": "npm run db:generate --workspace @patchline/database",
     "db:migrate": "npm run db:migrate --workspace @patchline/database",

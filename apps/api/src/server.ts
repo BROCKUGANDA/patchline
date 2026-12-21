@@ -7,8 +7,9 @@ import fastifyStatic from "@fastify/static";
 import multipart from "@fastify/multipart";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { getDbHandle } from "@patchline/database";
+import { getDbHandle, migrate } from "@patchline/database";
 import { config } from "./config.ts";
+import { seedDemoOrganisation } from "./seed-demo.ts";
 import "./auth.ts";
 import { EventBus } from "./events.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -100,9 +101,23 @@ export async function buildServer(opts: { logger?: boolean } = {}) {
 if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
   const cfg = config();
   const app = await buildServer({ logger: true });
+  // Apply migrations before accepting traffic so a fresh deployment disk is
+  // immediately usable instead of erroring on missing tables.
+  const applied = await migrate();
+  if (applied.length) app.log.info(`Applied ${applied.length} database migration(s)`);
   await app.listen({ port: cfg.port, host: cfg.host });
   const db = await getDbHandle();
   if (db.mode === "pglite") {
     app.log.info(`Embedded PostgreSQL (PGlite) at ${cfg.pgliteDir}`);
+  }
+  // Demo deployments self-seed their first boot (fresh persistent disk or
+  // ephemeral filesystem). Set AUTO_SEED_DEMO=false to start empty.
+  if (cfg.demoMode && process.env.AUTO_SEED_DEMO !== "false") {
+    try {
+      const seeded = await seedDemoOrganisation(app);
+      if (seeded.created) app.log.info("Seeded demo organisation and demonstration world");
+    } catch (err) {
+      app.log.error({ err }, "Demo seed failed (continuing with existing data)");
+    }
   }
 }
